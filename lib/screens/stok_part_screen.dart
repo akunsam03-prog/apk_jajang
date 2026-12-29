@@ -216,6 +216,14 @@ class _StokPartScreenState extends State<StokPartScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
+
+    const navy = Color(0xFF0F1E3A);
+    const gold = Color(0xFFC9A227);
+    const surface = Color(0xFFF8FAFC);
+    const border = Color(0xFFE2E8F0);
+
+    final tersediaCount = _parts.where((p) => p.statusStok == 'Tersedia').length;
+    final terjualCount = _parts.where((p) => p.statusStok == 'Terjual').length;
     final filtered = _parts.where((p) {
       if (_filter == 'TERSEDIA') return p.statusStok == 'Tersedia';
       if (_filter == 'TERJUAL') return p.statusStok == 'Terjual';
@@ -223,69 +231,276 @@ class _StokPartScreenState extends State<StokPartScreen> {
     }).toList();
     final double nilaiTersedia = _parts.where((p) => p.statusStok == 'Tersedia').fold(0, (a, b) => a + b.estimasiHarga);
 
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        Card(
-          elevation: 2,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    Widget kpiBox(String label, String value, String sub, IconData icon, Color accent) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 15, color: accent),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
+                  child: Text(label, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, fontWeight: FontWeight.w500)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(value, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: accent)),
+            const SizedBox(height: 2),
+            Text(sub, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+          ],
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 680;
+        final kpiNilai = kpiBox('Estimasi Stok Tersedia', _rp.format(nilaiTersedia), '$tersediaCount item siap jual', Icons.inventory_2_outlined, navy);
+        final kpiAktif = kpiBox('Part Tersedia', '$tersediaCount Item', 'Siap dijual cepat', Icons.check_circle_outline_rounded, const Color(0xFF15803D));
+        final kpiTerjual = kpiBox('Part Terjual', '$terjualCount Item', 'Riwayat penjualan part', Icons.sell_outlined, const Color(0xFF1D4ED8));
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: ListView(
+              padding: const EdgeInsets.all(14),
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withValues(alpha: 0.025), blurRadius: 8, offset: const Offset(0, 2)),
+                    ],
+                  ),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Stok Barang / Part Copotan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                      const SizedBox(height: 4),
-                      Text('Estimasi Stok Tersedia: ${_rp.format(nilaiTersedia)}', style: TextStyle(fontSize: 12, color: Colors.indigo.shade700, fontWeight: FontWeight.w600)),
+                      Row(
+                        children: [
+                          const Icon(Icons.build_circle_outlined, color: navy, size: 20),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Stok Barang / Part Copotan',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: navy),
+                            ),
+                          ),
+                          FilledButton.icon(
+                            onPressed: _showAddPartDialog,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: navy,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(Icons.add, size: 16, color: gold),
+                            label: const Text('Tambah', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (isWide)
+                        Row(
+                          children: [
+                            Expanded(child: kpiNilai),
+                            const SizedBox(width: 10),
+                            Expanded(child: kpiAktif),
+                            const SizedBox(width: 10),
+                            Expanded(child: kpiTerjual),
+                          ],
+                        )
+                      else ...[
+                        kpiNilai,
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(child: kpiAktif),
+                            const SizedBox(width: 8),
+                            Expanded(child: kpiTerjual),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                FilledButton.icon(onPressed: _showAddPartDialog, icon: const Icon(Icons.add, size: 16), label: const Text('Tambah')),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ('SEMUA', 'Semua (${_parts.length})'),
+                    ('TERSEDIA', 'Tersedia ($tersediaCount)'),
+                    ('TERJUAL', 'Terjual ($terjualCount)'),
+                  ].map((pair) {
+                    final active = _filter == pair.$1;
+                    return ChoiceChip(
+                      label: Text(
+                        pair.$2,
+                        style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.w600 : FontWeight.w500, color: active ? Colors.white : navy),
+                      ),
+                      selected: active,
+                      selectedColor: navy,
+                      backgroundColor: Colors.white,
+                      side: BorderSide(color: active ? navy : border),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => setState(() => _filter = pair.$1),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                if (filtered.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(28),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: border),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(Icons.inventory_2_outlined, size: 44, color: Colors.grey.shade400),
+                        const SizedBox(height: 8),
+                        Text('Belum ada stok part / barang lepasan.', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _showAddPartDialog,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: navy,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          icon: const Icon(Icons.add, size: 16, color: gold),
+                          label: const Text('Tambah Stok Part'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  for (final p in filtered)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
+                        boxShadow: [
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 6, offset: const Offset(0, 2)),
+                        ],
+                      ),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 4,
+                              decoration: BoxDecoration(
+                                color: p.statusStok == 'Tersedia' ? const Color(0xFF16A34A) : Colors.grey.shade400,
+                                borderRadius: const BorderRadius.only(topLeft: Radius.circular(14), bottomLeft: Radius.circular(14)),
+                              ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  p.namaPart,
+                                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: navy),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: (p.statusStok == 'Tersedia' ? const Color(0xFF16A34A) : Colors.grey.shade600).withValues(alpha: 0.12),
+                                                  borderRadius: BorderRadius.circular(20),
+                                                ),
+                                                child: Text(
+                                                  p.statusStok,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: p.statusStok == 'Tersedia' ? const Color(0xFF15803D) : Colors.grey.shade700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            _rp.format(p.estimasiHarga),
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: Color(0xFF1D4ED8)),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${p.kondisi}${p.catatan.isNotEmpty ? '  |  ${p.catatan}' : ''}',
+                                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (p.statusStok == 'Tersedia') ...[
+                                      const SizedBox(width: 8),
+                                      FilledButton.icon(
+                                        onPressed: () => _jualCepatDialog(p),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: navy,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        ),
+                                        icon: const Icon(Icons.bolt_rounded, size: 15, color: gold),
+                                        label: const Text('Jual', style: TextStyle(fontSize: 12)),
+                                      ),
+                                    ],
+                                    IconButton(
+                                      icon: const Icon(Icons.delete_outline, size: 20, color: Color(0xFFDC2626)),
+                                      onPressed: () async {
+                                        await DatabaseHelper.instance.deleteStokPart(p.partId);
+                                        await _load();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                const SizedBox(height: 16),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          children: [
-            ChoiceChip(label: Text('Semua (${_parts.length})', style: const TextStyle(fontSize: 11)), selected: _filter == 'SEMUA', onSelected: (_) => setState(() => _filter = 'SEMUA')),
-            ChoiceChip(label: const Text('Tersedia', style: TextStyle(fontSize: 11)), selected: _filter == 'TERSEDIA', onSelected: (_) => setState(() => _filter = 'TERSEDIA')),
-            ChoiceChip(label: const Text('Terjual', style: TextStyle(fontSize: 11)), selected: _filter == 'TERJUAL', onSelected: (_) => setState(() => _filter = 'TERJUAL')),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (filtered.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(20), child: Text('Belum ada stok part/barang lepasan.', textAlign: TextAlign.center)))
-        else
-          for (final p in filtered)
-            Card(
-              child: ListTile(
-                title: Text('${p.namaPart} \u2022 ${_rp.format(p.estimasiHarga)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                subtitle: Text('${p.kondisi} \u2022 Status: ${p.statusStok}${p.catatan.isNotEmpty ? '\n${p.catatan}' : ''}', style: const TextStyle(fontSize: 12)),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (p.statusStok == 'Tersedia')
-                      FilledButton.tonal(
-                        onPressed: () => _jualCepatDialog(p),
-                        child: const Text('Jual', style: TextStyle(fontSize: 11)),
-                      ),
-                    IconButton(
-                      icon: const Icon(Icons.delete, size: 18, color: Colors.red),
-                      onPressed: () async {
-                        await DatabaseHelper.instance.deleteStokPart(p.partId);
-                        await _load();
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-      ],
+        );
+      },
     );
   }
 }

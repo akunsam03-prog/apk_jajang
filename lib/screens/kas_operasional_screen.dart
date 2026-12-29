@@ -102,63 +102,247 @@ class _KasOperasionalScreenState extends State<KasOperasionalScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
+
+    const navy = Color(0xFF0F1E3A);
+    const gold = Color(0xFFC9A227);
+    const surface = Color(0xFFF8FAFC);
+    const border = Color(0xFFE2E8F0);
+
     final double masuk = _items.where((e) => e.tipeKas == 'Masuk').fold(0, (a, b) => a + b.nominal);
     final double keluar = _items.where((e) => e.tipeKas == 'Keluar').fold(0, (a, b) => a + b.nominal);
+    final int countMasuk = _items.where((e) => e.tipeKas == 'Masuk').length;
+    final int countKeluar = _items.where((e) => e.tipeKas == 'Keluar').length;
     final double saldo = masuk - keluar;
 
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        Card(
-          elevation: 2,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    Widget kpiBox(String label, String value, String sub, IconData icon, Color accent) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Kas & Operasional Umum', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                    FilledButton.icon(onPressed: _showAddKasDialog, icon: const Icon(Icons.add, size: 16), label: const Text('Catat')),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 15, color: accent),
                 ),
-                const SizedBox(height: 8),
-                Text('Kas Masuk: ${_rp.format(masuk)}', style: TextStyle(color: Colors.green.shade700, fontSize: 13)),
-                Text('Kas Keluar: ${_rp.format(keluar)}', style: TextStyle(color: Colors.red.shade700, fontSize: 13)),
-                const Divider(),
-                Text(
-                  'Saldo Operasional: ${saldo >= 0 ? '+' : ''}${_rp.format(saldo)}',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: saldo >= 0 ? Colors.green.shade800 : Colors.red.shade800),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(label, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, fontWeight: FontWeight.w500)),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 8),
+            Text(value, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: accent)),
+            const SizedBox(height: 2),
+            Text(sub, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+          ],
         ),
-        const SizedBox(height: 10),
-        if (_items.isEmpty)
-          const Card(child: Padding(padding: EdgeInsets.all(20), child: Text('Belum ada catatan kas operasional umum.', textAlign: TextAlign.center)))
-        else
-          for (final k in _items)
-            Card(
-              child: ListTile(
-                dense: true,
-                leading: Icon(
-                  k.tipeKas == 'Masuk' ? Icons.arrow_downward : Icons.arrow_upward,
-                  color: k.tipeKas == 'Masuk' ? Colors.green : Colors.red,
-                ),
-                title: Text('${k.kategori} \u2022 ${_rp.format(k.nominal)}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                subtitle: Text('${k.tanggal}${k.deskripsi.isNotEmpty ? ' \u2022 ${k.deskripsi}' : ''}', style: const TextStyle(fontSize: 12)),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete, size: 18, color: Colors.red),
-                  onPressed: () async {
-                    await DatabaseHelper.instance.deleteKasOperasional(k.kasId);
-                    await _load();
-                  },
-                ),
+      );
+    }
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 960),
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.025), blurRadius: 8, offset: const Offset(0, 2)),
+                ],
+              ),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.account_balance_outlined, color: navy, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Kas & Operasional Umum',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: navy),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _showAddKasDialog,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: navy,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.add, size: 16, color: gold),
+                        label: const Text('Catat', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: kpiBox('Kas Masuk', _rp.format(masuk), '$countMasuk transaksi masuk', Icons.arrow_downward_rounded, const Color(0xFF15803D))),
+                      const SizedBox(width: 10),
+                      Expanded(child: kpiBox('Kas Keluar', _rp.format(keluar), '$countKeluar transaksi keluar', Icons.arrow_upward_rounded, const Color(0xFFDC2626))),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: navy,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'SALDO OPERASIONAL',
+                          style: TextStyle(
+                            color: Color(0xFFCBD5E1),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                        Text(
+                          '${saldo >= 0 ? '+' : ''}${_rp.format(saldo)}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: saldo >= 0 ? const Color(0xFF4ADE80) : const Color(0xFFFCA5A5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-      ],
+            const SizedBox(height: 14),
+            if (_items.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: border),
+                ),
+                child: Column(
+                  children: [
+                    Icon(Icons.receipt_outlined, size: 44, color: Colors.grey.shade400),
+                    const SizedBox(height: 8),
+                    Text('Belum ada catatan kas operasional umum.', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _showAddKasDialog,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: navy,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.add, size: 16, color: gold),
+                      label: const Text('Catat Kas Pertama'),
+                    ),
+                  ],
+                ),
+              )
+            else
+              for (final k in _items)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: border),
+                  ),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          decoration: BoxDecoration(
+                            color: k.tipeKas == 'Masuk' ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                            borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
+                          ),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(7),
+                                  decoration: BoxDecoration(
+                                    color: (k.tipeKas == 'Masuk' ? const Color(0xFF16A34A) : const Color(0xFFDC2626)).withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    k.tipeKas == 'Masuk' ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
+                                    color: k.tipeKas == 'Masuk' ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                                    size: 16,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        k.kategori,
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: navy),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${k.tanggal}${k.deskripsi.isNotEmpty ? '  |  ${k.deskripsi}' : ''}',
+                                        style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  '${k.tipeKas == 'Masuk' ? '+' : '-'}${_rp.format(k.nominal)}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13.5,
+                                    color: k.tipeKas == 'Masuk' ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline, size: 19, color: Color(0xFFDC2626)),
+                                  onPressed: () async {
+                                    await DatabaseHelper.instance.deleteKasOperasional(k.kasId);
+                                    await _load();
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
     );
   }
 }

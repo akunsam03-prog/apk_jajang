@@ -5,14 +5,17 @@ import '../db/database_helper.dart';
 import '../db/piutang_helper.dart';
 import '../models/jajang_models.dart';
 import '../models/piutang_models.dart';
+import '../widgets/nota_dialog.dart';
 
 class PiutangScreen extends StatefulWidget {
   final ValueNotifier<int> refreshTrigger;
+  final ValueNotifier<int>? addTrigger;
   final VoidCallback onDataChanged;
 
   const PiutangScreen({
     super.key,
     required this.refreshTrigger,
+    this.addTrigger,
     required this.onDataChanged,
   });
 
@@ -27,16 +30,20 @@ class _PiutangScreenState extends State<PiutangScreen> {
   String _filter = 'Semua';
   bool _loading = true;
 
+  void _onAddTriggered() => _showFormDialog();
+
   @override
   void initState() {
     super.initState();
     widget.refreshTrigger.addListener(_load);
+    widget.addTrigger?.addListener(_onAddTriggered);
     _load();
   }
 
   @override
   void dispose() {
     widget.refreshTrigger.removeListener(_load);
+    widget.addTrigger?.removeListener(_onAddTriggered);
     super.dispose();
   }
 
@@ -245,184 +252,426 @@ class _PiutangScreenState extends State<PiutangScreen> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
 
+    const navy = Color(0xFF0F1E3A);
+    const gold = Color(0xFFC9A227);
+    const surface = Color(0xFFF8FAFC);
+    const border = Color(0xFFE2E8F0);
+
     final filtered = _items.where((e) {
       if (_filter == 'Belum Lunas') return !e.isLunas;
       if (_filter == 'Lunas') return e.isLunas;
       return true;
     }).toList();
 
-    final totalSisa = _items.fold<double>(0, (a, b) => a + b.selisihPembayaran);
-    final totalMasuk = _items.fold<double>(0, (a, b) => a + b.totalDibayar);
-    final aktifCount = _items.where((e) => !e.isLunas).length;
+    final double totalSisa = _items.fold(0, (a, b) => a + b.selisihPembayaran);
+    final double totalMasuk = _items.fold(0, (a, b) => a + b.totalDibayar);
+    final double totalKredit = _items.fold(0, (a, b) => a + b.hargaJual);
+    final int aktifCount = _items.where((e) => !e.isLunas).length;
+    final int lunasCount = _items.length - aktifCount;
+    final double pctTertagih = totalKredit > 0 ? ((totalMasuk / totalKredit) * 100).clamp(0, 100) : 0;
 
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView(
+    Widget kpiBox({
+      required String label,
+      required String value,
+      required String sub,
+      required IconData icon,
+      required Color accent,
+    }) {
+      return Container(
         padding: const EdgeInsets.all(12),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Card(
-                  color: Colors.orange.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Sisa Piutang ($aktifCount aktif)', style: TextStyle(fontSize: 11, color: Colors.orange.shade900)),
-                        const SizedBox(height: 4),
-                        Text(_rp.format(totalSisa), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.orange.shade900)),
-                      ],
-                    ),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 15, color: accent),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, fontWeight: FontWeight.w500),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Card(
-                  color: Colors.green.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Total Sudah Masuk', style: TextStyle(fontSize: 11, color: Colors.green.shade900)),
-                        const SizedBox(height: 4),
-                        Text(_rp.format(totalMasuk), style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.green.shade900)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: accent),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              sub,
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 680;
+        final kpiSisa = kpiBox(
+          label: 'Sisa Piutang',
+          value: _rp.format(totalSisa),
+          sub: '$aktifCount customer belum lunas',
+          icon: Icons.schedule_rounded,
+          accent: const Color(0xFFD97706),
+        );
+        final kpiMasuk = kpiBox(
+          label: 'Total Sudah Masuk',
+          value: _rp.format(totalMasuk),
+          sub: 'DP & angsuran terbayar',
+          icon: Icons.check_circle_outline_rounded,
+          accent: const Color(0xFF15803D),
+        );
+        final kpiTotal = kpiBox(
+          label: 'Total Nilai Kredit',
+          value: _rp.format(totalKredit),
+          sub: '${pctTertagih.toStringAsFixed(1)}% sudah tertagih',
+          icon: Icons.account_balance_wallet_outlined,
+          accent: navy,
+        );
+
+        return RefreshIndicator(
+          onRefresh: _load,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: ListView(
+                padding: const EdgeInsets.all(14),
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.03),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
                       ],
                     ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  children: ['Semua', 'Belum Lunas', 'Lunas'].map((f) {
-                    return ChoiceChip(
-                      label: Text(f, style: const TextStyle(fontSize: 12)),
-                      selected: _filter == f,
-                      onSelected: (_) => setState(() => _filter = f),
-                    );
-                  }).toList(),
-                ),
-              ),
-              FilledButton.icon(
-                onPressed: () => _showFormDialog(),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Piutang'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (filtered.isEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    Icon(Icons.credit_score_outlined, size: 44, color: Colors.grey.shade400),
-                    const SizedBox(height: 8),
-                    const Text('Belum ada data customer pengutang / non-lunas.', style: TextStyle(color: Colors.grey)),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: () => _showFormDialog(),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Tambah Customer Piutang'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else
-            ...filtered.map((item) {
-              final progress = item.hargaJual > 0 ? (item.pokokDibayar / item.hargaJual).clamp(0.0, 1.0) : 0.0;
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _openDetail(item),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: Colors.indigo.shade50,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text('NO ${item.noUrut}', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.indigo.shade800)),
-                            ),
+                            const Icon(Icons.credit_score_rounded, color: navy, size: 20),
                             const SizedBox(width: 8),
-                            Expanded(
+                            const Expanded(
                               child: Text(
-                                item.namaCustomer,
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                                overflow: TextOverflow.ellipsis,
+                                'Ringkasan Piutang & Angsuran',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: navy),
                               ),
                             ),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: item.isLunas ? Colors.green.shade100 : Colors.orange.shade100,
+                                color: navy.withValues(alpha: 0.07),
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
-                                item.statusPiutang,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: item.isLunas ? Colors.green.shade900 : Colors.orange.shade900,
-                                ),
+                                '${_items.length} Customer',
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: navy),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${item.namaUnit} \u2022 Jangka: ${item.jangka} \u2022 Angsuran ke-${item.angsuranKe}',
-                          style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                        ),
-                        const SizedBox(height: 8),
-                        LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 6,
-                          borderRadius: BorderRadius.circular(4),
-                          color: item.isLunas ? Colors.green : Colors.indigo,
-                          backgroundColor: Colors.grey.shade200,
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Masuk: ${_rp.format(item.totalDibayar)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                            Text(
-                              'Sisa: ${_rp.format(item.selisihPembayaran)}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: item.isLunas ? Colors.green.shade700 : Colors.red.shade700,
-                              ),
-                            ),
-                          ],
-                        ),
+                        const SizedBox(height: 12),
+                        if (isWide)
+                          Row(
+                            children: [
+                              Expanded(child: kpiSisa),
+                              const SizedBox(width: 10),
+                              Expanded(child: kpiMasuk),
+                              const SizedBox(width: 10),
+                              Expanded(child: kpiTotal),
+                            ],
+                          )
+                        else ...[
+                          Row(
+                            children: [
+                              Expanded(child: kpiSisa),
+                              const SizedBox(width: 8),
+                              Expanded(child: kpiMasuk),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          kpiTotal,
+                        ],
                       ],
                     ),
                   ),
-                ),
-              );
-            }),
-        ],
-      ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ('Semua', 'Semua (${_items.length})'),
+                      ('Belum Lunas', 'Belum Lunas ($aktifCount)'),
+                      ('Lunas', 'Lunas ($lunasCount)'),
+                    ].map((pair) {
+                      final key = pair.$1;
+                      final label = pair.$2;
+                      final active = _filter == key;
+                      return ChoiceChip(
+                        label: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                            color: active ? Colors.white : navy,
+                          ),
+                        ),
+                        selected: active,
+                        selectedColor: navy,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(color: active ? navy : border),
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _filter = key),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  if (filtered.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(28),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(Icons.credit_score_outlined, size: 44, color: Colors.grey.shade400),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Belum ada data customer piutang di kategori ini.',
+                            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: () => _showFormDialog(),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: navy,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(Icons.add, size: 18, color: gold),
+                            label: const Text('Tambah Customer Piutang'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ...filtered.map((item) {
+                      final double progress = item.hargaJual > 0 ? (item.pokokDibayar / item.hargaJual).clamp(0.0, 1.0) : 0.0;
+                      final double pct = progress * 100;
+                      final Color accent = item.isLunas ? const Color(0xFF16A34A) : const Color(0xFFD97706);
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: item.isLunas ? const Color(0xFFBBF7D0) : border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.025),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => _openDetail(item),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 4,
+                                    decoration: BoxDecoration(
+                                      color: accent,
+                                      borderRadius: const BorderRadius.only(
+                                        topLeft: Radius.circular(14),
+                                        bottomLeft: Radius.circular(14),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: navy,
+                                                  borderRadius: BorderRadius.circular(7),
+                                                ),
+                                                child: Text(
+                                                  'NO ${item.noUrut}',
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: gold,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  item.namaCustomer,
+                                                  style: const TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: navy,
+                                                  ),
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: accent.withValues(alpha: 0.12),
+                                                  borderRadius: BorderRadius.circular(20),
+                                                ),
+                                                child: Text(
+                                                  item.statusPiutang,
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: accent,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            '${item.namaUnit}  |  Jangka: ${item.jangka}  |  Angsuran ke-${item.angsuranKe}',
+                                            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                            decoration: BoxDecoration(
+                                              color: surface,
+                                              borderRadius: BorderRadius.circular(10),
+                                              border: Border.all(color: border),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text('Harga Jual', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                                      Text(_rp.format(item.hargaJual), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: navy)),
+                                                    ],
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text('Sudah Masuk', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                                      Text(_rp.format(item.totalDibayar), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF15803D))),
+                                                    ],
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                                    children: [
+                                                      Text('Sisa Tagihan', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                                                      Text(
+                                                        _rp.format(item.selisihPembayaran),
+                                                        style: TextStyle(
+                                                          fontSize: 12.5,
+                                                          fontWeight: FontWeight.bold,
+                                                          color: item.isLunas ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: ClipRRect(
+                                                  borderRadius: BorderRadius.circular(6),
+                                                  child: LinearProgressIndicator(
+                                                    value: progress,
+                                                    minHeight: 6,
+                                                    backgroundColor: border,
+                                                    valueColor: AlwaysStoppedAnimation<Color>(item.isLunas ? const Color(0xFF16A34A) : gold),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(
+                                                '${pct.toStringAsFixed(0)}%',
+                                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.grey.shade700),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Icon(Icons.chevron_right_rounded, size: 18, color: Colors.grey.shade500),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -474,6 +723,35 @@ class _PiutangDetailScreenState extends State<PiutangDetailScreen> {
 
   String _nowStr() => DateTime.now().toIso8601String().substring(0, 19).replaceAll('T', ' ');
   String _todayStr() => DateTime.now().toIso8601String().substring(0, 10);
+
+  void _bukaNotaAngsuran(AngsuranItem a) {
+    final unitForNota = UnitModel(
+      unitId: _item.unitId.isEmpty ? _item.piutangId : _item.unitId,
+      noUnit: _item.noUrut,
+      namaUnit: _item.namaUnit,
+      namaProyek: 'Angsuran ${_item.jangka}',
+      tanggalMasuk: a.tanggalBayar,
+      statusUnit: _item.statusPiutang,
+      catatan: _item.catatan,
+      updatedAt: a.updatedAt,
+    );
+    final dendaInfo = a.denda > 0 ? ' + Denda ${_rp.format(a.denda)}' : '';
+    final saleForNota = PenjualanItem(
+      jualId: a.angsuranId,
+      unitId: unitForNota.unitId,
+      tanggalJual: a.tanggalBayar,
+      jenisPenjualan: 'Pembayaran Angsuran',
+      namaItem: 'Angsuran ke-${a.angsuranKe} (${_item.jangka}) - ${_item.namaUnit}$dendaInfo',
+      pembeli: _item.namaCustomer,
+      nominalJual: a.totalBayar,
+      metodeBayar: a.metodeBayar,
+      statusBayar: 'LUNAS',
+      noInvoice: 'KWT-${_item.noUrut}-KE${a.angsuranKe}',
+      catatan: 'DP: ${_rp.format(_item.dp)} | Total Masuk: ${_rp.format(_item.totalDibayar)} | Sisa: ${_rp.format(_item.selisihPembayaran)}',
+      updatedAt: a.updatedAt,
+    );
+    showNotaPenjualanDialog(context, unit: unitForNota, sale: saleForNota);
+  }
 
   Future<void> _showAddAngsuranDialog() async {
     final keCtrl = TextEditingController(text: (_item.angsuranKe + 1).toString());
@@ -553,6 +831,7 @@ class _PiutangDetailScreenState extends State<PiutangDetailScreen> {
                 if (ctx.mounted) Navigator.pop(ctx);
                 widget.onDataChanged();
                 await _reload();
+                if (mounted) _bukaNotaAngsuran(ang);
               },
               child: const Text('Simpan Angsuran'),
             ),
@@ -700,6 +979,18 @@ class _PiutangDetailScreenState extends State<PiutangDetailScreen> {
                   const Divider(height: 16),
                   _infoRow('TOTAL (DP + Angsuran + Denda)', _rp.format(_item.totalDibayar), bold: true, color: Colors.indigo.shade800),
                   if (_item.catatan.isNotEmpty) _infoRow('CATATAN', _item.catatan),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        await widget.onEditParent(_item);
+                        await _reload();
+                      },
+                      icon: const Icon(Icons.edit_note, size: 17),
+                      label: const Text('Lengkapi / Edit DP, Jangka & Denda', style: TextStyle(fontSize: 12)),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -836,13 +1127,24 @@ class _PiutangDetailScreenState extends State<PiutangDetailScreen> {
                             '${a.tanggalBayar} (${a.metodeBayar})${a.denda > 0 ? ' \u2022 Denda: ${_rp.format(a.denda)}' : ''}${a.catatan.isNotEmpty ? ' \u2022 ${a.catatan}' : ''}',
                             style: const TextStyle(fontSize: 11),
                           ),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.delete, size: 18, color: Colors.red),
-                            onPressed: () async {
-                              await PiutangHelper.instance.softDeleteAngsuran(a.angsuranId, _item.piutangId);
-                              widget.onDataChanged();
-                              await _reload();
-                            },
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Nota Angsuran PDF',
+                                icon: const Icon(Icons.receipt_long, size: 19, color: Colors.indigo),
+                                onPressed: () => _bukaNotaAngsuran(a),
+                              ),
+                              IconButton(
+                                tooltip: 'Hapus Angsuran',
+                                icon: const Icon(Icons.delete, size: 18, color: Colors.red),
+                                onPressed: () async {
+                                  await PiutangHelper.instance.softDeleteAngsuran(a.angsuranId, _item.piutangId);
+                                  widget.onDataChanged();
+                                  await _reload();
+                                },
+                              ),
+                            ],
                           ),
                         )),
                 ],

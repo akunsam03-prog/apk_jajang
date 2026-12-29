@@ -1,24 +1,161 @@
-import 'dart:typed_data';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:sqflite/sqflite.dart';
+import '../db/database_helper.dart';
+import '../db/web_local_store.dart';
 import '../models/jajang_models.dart';
 
+typedef StrokeList = List<Offset?>;
+typedef CustomerStrokeMap = Map<String, StrokeList>;
+typedef StringMap = Map<String, String>;
+
 class SignatureStore {
-  static String namaUsaha = 'USAHA JAJANG';
-  static String taglineUsaha = 'Jual Beli Mobil Bekas | Motor | Part | Besi Bekas & Proyek';
-  static String kontakUsaha = 'Telp/WA: 08xx-xxxx-xxxx  |  Rekening: BCA / BRI a.n. Jajang';
+  static String namaUsaha = 'SURYAMAN PUTRA BANTARDAWA (SPB)';
+  static String taglineUsaha = 'Jual Beli Alat Berat | Mobil Bekas | Motor | Part & Proyek';
+  static String alamatUsaha = '';
+  static String kontakWa = '';
+  static String noRekening = '';
   static String namaPenandatangan = 'Jajang (Owner)';
-  static List<Offset?> strokes = [];
+  static StrokeList strokes = [];
+  static bool _loaded = false;
 
   // TTD Customer disimpan per jualId (untuk transaksi COD)
-  static final Map<String, List<Offset?>> customerStrokes = {};
-  static final Map<String, String> customerSignerNames = {};
+  static final CustomerStrokeMap customerStrokes = {};
+  static final StringMap customerSignerNames = {};
 
   static const double padWidth = 280;
   static const double padHeight = 110;
+
+  static String get kontakUsaha {
+    final parts = <String>[];
+    if (kontakWa.trim().isNotEmpty) parts.add('Telp/WA: ${kontakWa.trim()}');
+    if (noRekening.trim().isNotEmpty) parts.add('Rek: ${noRekening.trim()}');
+    return parts.join('  |  ');
+  }
+
+  static Future<void> _ensureTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS nota_profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        nama_usaha TEXT NOT NULL,
+        alamat_usaha TEXT NOT NULL DEFAULT '',
+        kontak_wa TEXT NOT NULL DEFAULT '',
+        no_rekening TEXT NOT NULL DEFAULT '',
+        nama_penandatangan TEXT NOT NULL,
+        strokes_json TEXT NOT NULL DEFAULT '[]',
+        updated_at TEXT NOT NULL
+      )
+    ''');
+  }
+
+  static String _encodeStrokes(StrokeList list) {
+    final raw = <dynamic>[];
+    for (final p in list) {
+      if (p == null) {
+        raw.add(null);
+      } else {
+        raw.add([double.parse(p.dx.toStringAsFixed(1)), double.parse(p.dy.toStringAsFixed(1))]);
+      }
+    }
+    return jsonEncode(raw);
+  }
+
+  static StrokeList _decodeStrokes(String jsonStr) {
+    final result = <Offset?>[];
+    try {
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item == null) {
+            result.add(null);
+          } else if (item is List && item.length >= 2) {
+            final dx = (item[0] as num).toDouble();
+            final dy = (item[1] as num).toDouble();
+            result.add(Offset(dx, dy));
+          }
+        }
+      }
+    } catch (_) {}
+    return result;
+  }
+
+  static Future<void> ensureLoaded() async {
+    if (_loaded) return;
+    _loaded = true;
+    if (kIsWeb) {
+      final r = await WebLocalStore.loadJsonMap('spb_web_nota_profile_v1');
+      if (r != null) {
+        final nu = (r['nama_usaha'] ?? '').toString().trim();
+        if (nu.isNotEmpty) namaUsaha = nu;
+        alamatUsaha = (r['alamat_usaha'] ?? '').toString();
+        kontakWa = (r['kontak_wa'] ?? '').toString();
+        noRekening = (r['no_rekening'] ?? '').toString();
+        final np = (r['nama_penandatangan'] ?? '').toString().trim();
+        if (np.isNotEmpty) namaPenandatangan = np;
+        final sj = (r['strokes_json'] ?? '[]').toString();
+        strokes = _decodeStrokes(sj);
+      }
+      return;
+    }
+    try {
+      final db = await DatabaseHelper.instance.database;
+      await _ensureTable(db);
+      final rows = await db.query('nota_profile', where: 'id = 1', limit: 1);
+      if (rows.isNotEmpty) {
+        final r = rows.first;
+        final nu = (r['nama_usaha'] ?? '').toString().trim();
+        if (nu.isNotEmpty) namaUsaha = nu;
+        alamatUsaha = (r['alamat_usaha'] ?? '').toString();
+        kontakWa = (r['kontak_wa'] ?? '').toString();
+        noRekening = (r['no_rekening'] ?? '').toString();
+        final np = (r['nama_penandatangan'] ?? '').toString().trim();
+        if (np.isNotEmpty) namaPenandatangan = np;
+        final sj = (r['strokes_json'] ?? '[]').toString();
+        strokes = _decodeStrokes(sj);
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> saveToLocal() async {
+    _loaded = true;
+    if (kIsWeb) {
+      await WebLocalStore.saveJsonMap('spb_web_nota_profile_v1', {
+        'id': 1,
+        'nama_usaha': namaUsaha,
+        'alamat_usaha': alamatUsaha,
+        'kontak_wa': kontakWa,
+        'no_rekening': noRekening,
+        'nama_penandatangan': namaPenandatangan,
+        'strokes_json': _encodeStrokes(strokes),
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+      return;
+    }
+    try {
+      final db = await DatabaseHelper.instance.database;
+      await _ensureTable(db);
+      await db.insert(
+        'nota_profile',
+        {
+          'id': 1,
+          'nama_usaha': namaUsaha,
+          'alamat_usaha': alamatUsaha,
+          'kontak_wa': kontakWa,
+          'no_rekening': noRekening,
+          'nama_penandatangan': namaPenandatangan,
+          'strokes_json': _encodeStrokes(strokes),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (_) {}
+  }
 }
 
 String _terbilangInt(int n) {
@@ -55,7 +192,7 @@ String formatTerbilang(double nominal) {
 }
 
 class _SignaturePainter extends CustomPainter {
-  final List<Offset?> points;
+  final StrokeList points;
   final Color inkColor;
   _SignaturePainter(this.points, {this.inkColor = const Color(0xFF0F1E3A)});
 
@@ -79,94 +216,138 @@ class _SignaturePainter extends CustomPainter {
 }
 
 // ==========================================================
-// DIALOG TTD OWNER & PROFIL USAHA
+// DIALOG TTD OWNER & TEMPLATE PROFIL NOTA
 // ==========================================================
 Future<bool> showSignaturePadDialog(BuildContext context) async {
-  final List<Offset?> tempPoints = List<Offset?>.from(SignatureStore.strokes);
+  await SignatureStore.ensureLoaded();
+  if (!context.mounted) return false;
+
+  final StrokeList tempPoints = List<Offset?>.from(SignatureStore.strokes);
   final usahaCtrl = TextEditingController(text: SignatureStore.namaUsaha);
-  final kontakCtrl = TextEditingController(text: SignatureStore.kontakUsaha);
+  final alamatCtrl = TextEditingController(text: SignatureStore.alamatUsaha);
+  final kontakCtrl = TextEditingController(text: SignatureStore.kontakWa);
+  final rekCtrl = TextEditingController(text: SignatureStore.noRekening);
   final nameCtrl = TextEditingController(text: SignatureStore.namaPenandatangan);
 
   final saved = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AlertDialog(
-        title: const Text('Profil Nota & TTD Owner'),
+        title: const Text('Template Profil Nota & TTD Owner'),
         content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: usahaCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Usaha (Kop Nota)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+          child: SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: usahaCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Usaha (Kop Nota)',
+                    hintText: 'Contoh: SURYAMAN PUTRA BANTARDAWA (SPB)',
+                    prefixIcon: Icon(Icons.business, size: 18),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: kontakCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'No HP / Info Rekening',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+                const SizedBox(height: 8),
+                TextField(
+                  controller: alamatCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Alamat Usaha',
+                    hintText: 'Contoh: Jl. Ahmad Yani Km. 5, Banjarmasin',
+                    prefixIcon: Icon(Icons.location_on_outlined, size: 18),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Penandatangan (Owner)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+                const SizedBox(height: 8),
+                TextField(
+                  controller: kontakCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Kontak (Telp / WA)',
+                    hintText: 'Contoh: 0812-3456-7890',
+                    prefixIcon: Icon(Icons.phone_outlined, size: 18),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              const Text('Goreskan TTD Owner di kotak bawah:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              Container(
-                width: SignatureStore.padWidth,
-                height: SignatureStore.padHeight,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  border: Border.all(color: const Color(0xFFC9A227), width: 1.5),
-                  borderRadius: BorderRadius.circular(8),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: rekCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'No. Rekening',
+                    hintText: 'Contoh: BCA 1234567890 a.n. Jajang',
+                    prefixIcon: Icon(Icons.account_balance_outlined, size: 18),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: GestureDetector(
-                    onPanUpdate: (details) {
-                      final pos = details.localPosition;
-                      if (pos.dx >= 0 &&
-                          pos.dx <= SignatureStore.padWidth &&
-                          pos.dy >= 0 &&
-                          pos.dy <= SignatureStore.padHeight) {
-                        setDialogState(() => tempPoints.add(pos));
-                      }
-                    },
-                    onPanEnd: (_) => setDialogState(() => tempPoints.add(null)),
-                    child: CustomPaint(
-                      painter: _SignaturePainter(tempPoints),
-                      size: const Size(SignatureStore.padWidth, SignatureStore.padHeight),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Penandatangan (Owner)',
+                    hintText: 'Contoh: Jajang (Owner)',
+                    prefixIcon: Icon(Icons.person_outline, size: 18),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('Goreskan TTD Owner di kotak bawah:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Container(
+                  width: SignatureStore.padWidth,
+                  height: SignatureStore.padHeight,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    border: Border.all(color: const Color(0xFFC9A227), width: 1.5),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: GestureDetector(
+                      onPanUpdate: (details) {
+                        final pos = details.localPosition;
+                        if (pos.dx >= 0 &&
+                            pos.dx <= SignatureStore.padWidth &&
+                            pos.dy >= 0 &&
+                            pos.dy <= SignatureStore.padHeight) {
+                          setDialogState(() => tempPoints.add(pos));
+                        }
+                      },
+                      onPanEnd: (_) => setDialogState(() => tempPoints.add(null)),
+                      child: CustomPaint(
+                        painter: _SignaturePainter(tempPoints),
+                        size: const Size(SignatureStore.padWidth, SignatureStore.padHeight),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [
           TextButton(onPressed: () => setDialogState(() => tempPoints.clear()), child: const Text('Hapus TTD')),
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
           FilledButton(
-            onPressed: () {
+            onPressed: () async {
               SignatureStore.strokes = List<Offset?>.from(tempPoints);
-              SignatureStore.namaUsaha = usahaCtrl.text.trim().isEmpty ? 'USAHA JAJANG' : usahaCtrl.text.trim();
-              SignatureStore.kontakUsaha = kontakCtrl.text.trim();
-              SignatureStore.namaPenandatangan = nameCtrl.text.trim().isEmpty ? 'Jajang (Owner)' : nameCtrl.text.trim();
-              Navigator.pop(ctx, true);
+              SignatureStore.namaUsaha = usahaCtrl.text.trim().isEmpty
+                  ? 'SURYAMAN PUTRA BANTARDAWA (SPB)'
+                  : usahaCtrl.text.trim();
+              SignatureStore.alamatUsaha = alamatCtrl.text.trim();
+              SignatureStore.kontakWa = kontakCtrl.text.trim();
+              SignatureStore.noRekening = rekCtrl.text.trim();
+              SignatureStore.namaPenandatangan = nameCtrl.text.trim().isEmpty
+                  ? 'Jajang (Owner)'
+                  : nameCtrl.text.trim();
+              await SignatureStore.saveToLocal();
+              if (ctx.mounted) Navigator.pop(ctx, true);
             },
             child: const Text('Simpan'),
           ),
@@ -186,7 +367,7 @@ Future<bool> showCustomerSignatureDialog(
   required String defaultBuyerName,
 }) async {
   final existing = SignatureStore.customerStrokes[jualId] ?? [];
-  final List<Offset?> tempPoints = List<Offset?>.from(existing);
+  final StrokeList tempPoints = List<Offset?>.from(existing);
   final buyerCtrl = TextEditingController(
     text: SignatureStore.customerSignerNames[jualId] ?? (defaultBuyerName.isEmpty ? 'Pembeli / Penerima' : defaultBuyerName),
   );
@@ -270,6 +451,9 @@ Future<void> showNotaPenjualanDialog(
   required UnitModel unit,
   required PenjualanItem sale,
 }) async {
+  await SignatureStore.ensureLoaded();
+  if (!context.mounted) return;
+
   final rp = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
   const navy = Color(0xFF0F1E3A);
   const gold = Color(0xFFC9A227);
@@ -299,48 +483,71 @@ Future<void> showNotaPenjualanDialog(
                     width: double.infinity,
                     color: navy,
                     padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: gold, width: 1.5),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text(
-                            'UJ',
-                            style: TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                SignatureStore.namaUsaha,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.6),
+                        Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                border: Border.all(color: gold, width: 1.5),
+                                borderRadius: BorderRadius.circular(8),
                               ),
-                              const Text(
-                                'INVOICE / NOTA PENJUALAN',
-                                style: TextStyle(color: gold, fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 1.0),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: Image.asset(
+                                  'assets/images/logo_spb.jpg',
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const Center(
+                                    child: Text('SPB', style: TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 13)),
+                                  ),
+                                ),
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    SignatureStore.namaUsaha,
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, letterSpacing: 0.4),
+                                  ),
+                                  const Text(
+                                    'INVOICE / NOTA PENJUALAN',
+                                    style: TextStyle(color: gold, fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 1.0),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isBelum ? Colors.amber.shade700 : Colors.green.shade600,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                isBelum ? 'BELUM BAYAR' : 'LUNAS',
+                                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isBelum ? Colors.amber.shade700 : Colors.green.shade600,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            isBelum ? 'BELUM BAYAR' : 'LUNAS',
-                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                          ),
-                        ),
+                        if (SignatureStore.alamatUsaha.isNotEmpty || SignatureStore.kontakUsaha.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          if (SignatureStore.alamatUsaha.isNotEmpty)
+                            Text(
+                              SignatureStore.alamatUsaha,
+                              style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                            ),
+                          if (SignatureStore.kontakUsaha.isNotEmpty)
+                            Text(
+                              SignatureStore.kontakUsaha,
+                              style: const TextStyle(color: gold, fontSize: 10.5, fontWeight: FontWeight.w500),
+                            ),
+                        ],
                       ],
                     ),
                   ),
@@ -610,6 +817,11 @@ Future<Uint8List> _buildNotaPdfBytes({
   required bool includeCustomerSign,
 }) async {
   final doc = pw.Document();
+  pw.MemoryImage? pdfLogo;
+  try {
+    final logoData = await rootBundle.load('assets/images/logo_spb.jpg');
+    pdfLogo = pw.MemoryImage(logoData.buffer.asUint8List());
+  } catch (_) {}
   final bool isBelum = sale.isBelumBayar;
   final ownerStrokes = List<Offset?>.from(SignatureStore.strokes);
   final custStrokes = List<Offset?>.from(SignatureStore.customerStrokes[sale.jualId] ?? []);
@@ -633,7 +845,7 @@ Future<Uint8List> _buildNotaPdfBytes({
       .map((w) => w[0].toUpperCase())
       .join();
 
-  pw.Widget buildVectorSign(List<Offset?> strokes, PdfColor color) {
+  pw.Widget buildVectorSign(StrokeList strokes, PdfColor color) {
     if (strokes.isEmpty) return pw.SizedBox(height: 44);
     return pw.CustomPaint(
       size: const PdfPoint(120, 46),
@@ -668,48 +880,69 @@ Future<Uint8List> _buildNotaPdfBytes({
             // 1. TOP EXECUTIVE HEADER BANNER
             pw.Container(
               color: navy,
-              padding: const pw.EdgeInsets.fromLTRB(24, 20, 24, 18),
+              padding: const pw.EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: pw.CrossAxisAlignment.center,
                 children: [
-                  pw.Row(
-                    children: [
-                      pw.Container(
-                        width: 36,
-                        height: 36,
-                        alignment: pw.Alignment.center,
-                        decoration: pw.BoxDecoration(
-                          border: pw.Border.all(color: gold, width: 1.8),
-                          borderRadius: pw.BorderRadius.circular(6),
-                        ),
-                        child: pw.Text(
-                          inisial.isEmpty ? 'UJ' : inisial,
-                          style: pw.TextStyle(color: gold, fontSize: 15, fontWeight: pw.FontWeight.bold),
-                        ),
-                      ),
-                      pw.SizedBox(width: 12),
-                      pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.start,
-                        children: [
-                          pw.Text(
-                            SignatureStore.namaUsaha.toUpperCase(),
-                            style: pw.TextStyle(color: PdfColors.white, fontSize: 16, fontWeight: pw.FontWeight.bold, letterSpacing: 1.0),
+                  pw.Expanded(
+                    child: pw.Row(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Container(
+                          width: 42,
+                          height: 42,
+                          alignment: pw.Alignment.center,
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(color: gold, width: 1.6),
+                            borderRadius: pw.BorderRadius.circular(6),
                           ),
-                          pw.SizedBox(height: 2),
-                          pw.Text(
-                            SignatureStore.taglineUsaha,
-                            style: pw.TextStyle(color: PdfColor.fromHex('#CBD5E1'), fontSize: 7.5),
+                          child: pdfLogo != null
+                              ? pw.ClipRRect(
+                                  horizontalRadius: 5,
+                                  verticalRadius: 5,
+                                  child: pw.Image(pdfLogo, width: 40, height: 40, fit: pw.BoxFit.cover),
+                                )
+                              : pw.Text(
+                                  inisial.isEmpty ? 'SPB' : inisial,
+                                  style: pw.TextStyle(color: gold, fontSize: 13, fontWeight: pw.FontWeight.bold),
+                                ),
+                        ),
+                        pw.SizedBox(width: 10),
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Text(
+                                SignatureStore.namaUsaha.toUpperCase(),
+                                style: pw.TextStyle(color: PdfColors.white, fontSize: 10.5, fontWeight: pw.FontWeight.bold, letterSpacing: 0.2),
+                              ),
+                              pw.SizedBox(height: 2),
+                              pw.Text(
+                                SignatureStore.taglineUsaha,
+                                style: pw.TextStyle(color: PdfColor.fromHex('#CBD5E1'), fontSize: 7),
+                              ),
+                              if (SignatureStore.alamatUsaha.isNotEmpty) ...[
+                                pw.SizedBox(height: 2),
+                                pw.Text(
+                                  SignatureStore.alamatUsaha,
+                                  style: pw.TextStyle(color: PdfColor.fromHex('#E2E8F0'), fontSize: 7),
+                                ),
+                              ],
+                              if (SignatureStore.kontakUsaha.isNotEmpty) ...[
+                                pw.SizedBox(height: 1.5),
+                                pw.Text(
+                                  SignatureStore.kontakUsaha,
+                                  style: pw.TextStyle(color: gold, fontSize: 7.2, fontWeight: pw.FontWeight.bold),
+                                ),
+                              ],
+                            ],
                           ),
-                          if (SignatureStore.kontakUsaha.isNotEmpty)
-                            pw.Text(
-                              SignatureStore.kontakUsaha,
-                              style: pw.TextStyle(color: gold, fontSize: 7.5),
-                            ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
+                  pw.SizedBox(width: 10),
                   pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [

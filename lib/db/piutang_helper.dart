@@ -2,21 +2,51 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import '../models/piutang_models.dart';
 import 'database_helper.dart';
+import 'web_local_store.dart';
 
 typedef PiutangList = List<PiutangItem>;
 typedef AngsuranList = List<AngsuranItem>;
-typedef JsonMap = Map<String, dynamic>;
 typedef JsonList = List<JsonMap>;
 
 class PiutangHelper {
   static final PiutangHelper instance = PiutangHelper._init();
   PiutangHelper._init();
 
+  static const String _webPiutangKey = 'spb_web_piutang_v1';
+
   bool _tablesReady = false;
+  bool _webLoaded = false;
   final PiutangList _webPiutang = [];
   final AngsuranList _webAngsuran = [];
 
   String _nowStr() => DateTime.now().toIso8601String().substring(0, 19).replaceAll('T', ' ');
+
+  Future<void> _ensureWebLoaded() async {
+    if (!kIsWeb || _webLoaded) return;
+    _webLoaded = true;
+    final data = await WebLocalStore.loadJsonMap(_webPiutangKey);
+    if (data == null) return;
+    final piutang = data['piutang'];
+    if (piutang is List) {
+      _webPiutang
+        ..clear()
+        ..addAll(piutang.whereType().map((e) => PiutangItem.fromMap(Map<String, dynamic>.from(e))));
+    }
+    final angsuran = data['angsuran'];
+    if (angsuran is List) {
+      _webAngsuran
+        ..clear()
+        ..addAll(angsuran.whereType().map((e) => AngsuranItem.fromMap(Map<String, dynamic>.from(e))));
+    }
+  }
+
+  Future<void> _persistWeb() async {
+    if (!kIsWeb) return;
+    await WebLocalStore.saveJsonMap(_webPiutangKey, {
+      'piutang': _webPiutang.map((e) => e.toMap()).toList(),
+      'angsuran': _webAngsuran.map((e) => e.toMap()).toList(),
+    });
+  }
 
   Future<void> _ensureTables() async {
     if (kIsWeb || _tablesReady) return;
@@ -67,8 +97,72 @@ class PiutangHelper {
     _tablesReady = true;
   }
 
-  Future<PiutangList> getAllPiutang() async {
+  /// Otomatis menarik transaksi Pending / Invoice dari Menu Utama ke Tab Piutang (anti-duplikat)
+  Future<void> syncFromUnpaidSales() async {
+    if (kIsWeb) await _ensureWebLoaded();
+    final unpaidSales = await DatabaseHelper.instance.getAllUnpaidSales();
+    if (unpaidSales.isEmpty) return;
+
+    final units = await DatabaseHelper.instance.getAllUnitSummaries();
+    final Set<String> existingIds = {};
+    int activeCount = 0;
+
     if (kIsWeb) {
+      for (final p in _webPiutang) {
+        existingIds.add(p.piutangId);
+        if (p.isDeleted == 0) activeCount++;
+      }
+    } else {
+      await _ensureTables();
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query('piutang_kredit', columns: ['piutang_id', 'is_deleted']);
+      for (final r in rows) {
+        existingIds.add((r['piutang_id'] ?? '').toString());
+        if (((r['is_deleted'] ?? 0) as num).toInt() == 0) activeCount++;
+      }
+    }
+
+    for (final s in unpaidSales) {
+      if (s.isDeleted != 0) continue;
+      final autoId = 'PTG-${s.jualId}';
+      if (existingIds.contains(autoId)) continue;
+
+      double modal = 0;
+      String unitName = s.namaItem;
+      for (final u in units) {
+        if (u.unit.unitId == s.unitId) {
+          modal = u.totalModal;
+          if (unitName.trim().isEmpty) unitName = u.unit.namaUnit;
+          break;
+        }
+      }
+
+      activeCount++;
+      final item = PiutangItem(
+        piutangId: autoId,
+        noUrut: activeCount.toString().padLeft(3, '0'),
+        unitId: s.unitId,
+        namaCustomer: s.pembeli.trim().isEmpty ? 'Customer' : s.pembeli.trim(),
+        namaUnit: unitName.trim().isEmpty ? 'Unit' : unitName.trim(),
+        modalUnit: modal,
+        hargaJual: s.nominalJual,
+        dp: 0,
+        jangka: 'Belum Diatur',
+        angsuranKe: 0,
+        totalAngsuran: 0,
+        denda: 0,
+        catatan: s.noInvoice.isNotEmpty ? 'Ref: ${s.noInvoice}' : s.catatan,
+        updatedAt: _nowStr(),
+      );
+      await upsertPiutang(item);
+      existingIds.add(autoId);
+    }
+  }
+
+  Future<PiutangList> getAllPiutang() async {
+    await syncFromUnpaidSales();
+    if (kIsWeb) {
+      await _ensureWebLoaded();
       return _webPiutang.where((e) => e.isDeleted == 0).toList();
     }
     await _ensureTables();
@@ -79,6 +173,7 @@ class PiutangHelper {
 
   Future<AngsuranList> getAngsuranByPiutang(String piutangId) async {
     if (kIsWeb) {
+      await _ensureWebLoaded();
       return _webAngsuran.where((e) => e.piutangId == piutangId && e.isDeleted == 0).toList();
     }
     await _ensureTables();
@@ -94,12 +189,14 @@ class PiutangHelper {
 
   Future<void> upsertPiutang(PiutangItem item) async {
     if (kIsWeb) {
+      await _ensureWebLoaded();
       final idx = _webPiutang.indexWhere((e) => e.piutangId == item.piutangId);
       if (idx >= 0) {
         _webPiutang[idx] = item;
       } else {
         _webPiutang.insert(0, item);
       }
+      await _persistWeb();
       return;
     }
     await _ensureTables();
@@ -110,6 +207,7 @@ class PiutangHelper {
   Future<void> softDeletePiutang(String piutangId) async {
     final now = _nowStr();
     if (kIsWeb) {
+      await _ensureWebLoaded();
       final idx = _webPiutang.indexWhere((e) => e.piutangId == piutangId);
       if (idx >= 0) {
         final p = _webPiutang[idx];
@@ -153,6 +251,7 @@ class PiutangHelper {
           );
         }
       }
+      await _persistWeb();
       return;
     }
     await _ensureTables();
@@ -163,19 +262,22 @@ class PiutangHelper {
 
   Future<void> addAngsuran(PiutangItem parent, AngsuranItem angsuran) async {
     if (kIsWeb) {
+      await _ensureWebLoaded();
       _webAngsuran.add(angsuran);
-      await _recalcParent(parent.piutangId);
+      await _recalcParent(parent.piutangId, lastMetode: angsuran.metodeBayar);
+      await _persistWeb();
       return;
     }
     await _ensureTables();
     final db = await DatabaseHelper.instance.database;
     await db.insert('riwayat_angsuran', angsuran.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
-    await _recalcParent(parent.piutangId);
+    await _recalcParent(parent.piutangId, lastMetode: angsuran.metodeBayar);
   }
 
   Future<void> softDeleteAngsuran(String angsuranId, String piutangId) async {
     final now = _nowStr();
     if (kIsWeb) {
+      await _ensureWebLoaded();
       final idx = _webAngsuran.indexWhere((e) => e.angsuranId == angsuranId);
       if (idx >= 0) {
         final a = _webAngsuran[idx];
@@ -198,6 +300,7 @@ class PiutangHelper {
         );
       }
       await _recalcParent(piutangId);
+      await _persistWeb();
       return;
     }
     await _ensureTables();
@@ -206,7 +309,7 @@ class PiutangHelper {
     await _recalcParent(piutangId);
   }
 
-  Future<void> _recalcParent(String piutangId) async {
+  Future<void> _recalcParent(String piutangId, {String lastMetode = 'Cash'}) async {
     final now = _nowStr();
     final list = await getAngsuranByPiutang(piutangId);
     double sumAng = 0;
@@ -218,11 +321,14 @@ class PiutangHelper {
       if (a.angsuranKe > maxKe) maxKe = a.angsuranKe;
     }
 
+    PiutangItem? updated;
+
     if (kIsWeb) {
+      await _ensureWebLoaded();
       final idx = _webPiutang.indexWhere((e) => e.piutangId == piutangId);
       if (idx >= 0) {
         final p = _webPiutang[idx];
-        _webPiutang[idx] = PiutangItem(
+        updated = PiutangItem(
           piutangId: p.piutangId,
           noUrut: p.noUrut,
           unitId: p.unitId,
@@ -239,37 +345,45 @@ class PiutangHelper {
           isDeleted: p.isDeleted,
           updatedAt: now,
         );
+        _webPiutang[idx] = updated;
+        await _persistWeb();
       }
-      return;
+    } else {
+      await _ensureTables();
+      final db = await DatabaseHelper.instance.database;
+      final rows = await db.query('piutang_kredit', where: 'piutang_id = ?', whereArgs: [piutangId], limit: 1);
+      if (rows.isNotEmpty) {
+        final p = PiutangItem.fromMap(rows.first);
+        updated = PiutangItem(
+          piutangId: p.piutangId,
+          noUrut: p.noUrut,
+          unitId: p.unitId,
+          namaCustomer: p.namaCustomer,
+          namaUnit: p.namaUnit,
+          modalUnit: p.modalUnit,
+          hargaJual: p.hargaJual,
+          dp: p.dp,
+          jangka: p.jangka,
+          angsuranKe: maxKe,
+          totalAngsuran: sumAng,
+          denda: sumDenda,
+          catatan: p.catatan,
+          isDeleted: p.isDeleted,
+          updatedAt: now,
+        );
+        await db.insert('piutang_kredit', updated.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      }
     }
 
-    await _ensureTables();
-    final db = await DatabaseHelper.instance.database;
-    final rows = await db.query('piutang_kredit', where: 'piutang_id = ?', whereArgs: [piutangId], limit: 1);
-    if (rows.isEmpty) return;
-    final p = PiutangItem.fromMap(rows.first);
-    final updated = PiutangItem(
-      piutangId: p.piutangId,
-      noUrut: p.noUrut,
-      unitId: p.unitId,
-      namaCustomer: p.namaCustomer,
-      namaUnit: p.namaUnit,
-      modalUnit: p.modalUnit,
-      hargaJual: p.hargaJual,
-      dp: p.dp,
-      jangka: p.jangka,
-      angsuranKe: maxKe,
-      totalAngsuran: sumAng,
-      denda: sumDenda,
-      catatan: p.catatan,
-      isDeleted: p.isDeleted,
-      updatedAt: now,
-    );
-    await db.insert('piutang_kredit', updated.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    if (updated != null && updated.isLunas && updated.piutangId.startsWith('PTG-') && updated.unitId.isNotEmpty) {
+      final jualId = updated.piutangId.substring(4);
+      await DatabaseHelper.instance.markPenjualanLunas(jualId, updated.unitId, lastMetode);
+    }
   }
 
   Future<JsonList> getUnsyncedPiutang(String lastSync) async {
     if (kIsWeb) {
+      await _ensureWebLoaded();
       return _webPiutang
           .where((e) => lastSync.isEmpty || e.updatedAt.compareTo(lastSync) > 0)
           .map((e) => e.toMap())
@@ -285,6 +399,7 @@ class PiutangHelper {
 
   Future<JsonList> getUnsyncedAngsuran(String lastSync) async {
     if (kIsWeb) {
+      await _ensureWebLoaded();
       return _webAngsuran
           .where((e) => lastSync.isEmpty || e.updatedAt.compareTo(lastSync) > 0)
           .map((e) => e.toMap())

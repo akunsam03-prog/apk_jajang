@@ -222,6 +222,13 @@ class _FotoBuktiScreenState extends State<FotoBuktiScreen> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
 
+    const navy = Color(0xFF0F1E3A);
+    const gold = Color(0xFFC9A227);
+    const surface = Color(0xFFF8FAFC);
+    const border = Color(0xFFE2E8F0);
+
+    final beliCount = _fotos.where((f) => f.tipeBukti.startsWith('Pembelian')).length;
+    final jualCount = _fotos.where((f) => f.tipeBukti.startsWith('Penjualan')).length;
     final filtered = _fotos.where((f) {
       if (_filter == 'BELI') return f.tipeBukti.startsWith('Pembelian');
       if (_filter == 'JUAL') return f.tipeBukti.startsWith('Penjualan');
@@ -230,98 +237,244 @@ class _FotoBuktiScreenState extends State<FotoBuktiScreen> {
 
     final int totalKb = _fotos.fold(0, (a, b) => a + b.ukuranKb);
 
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        Card(
-          elevation: 2,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    Widget kpiBox(String label, String value, String sub, IconData icon, Color accent) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text('Galeri Foto Bukti (Auto-Compress)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                    ),
-                    FilledButton.icon(
-                      onPressed: _showUploadDialog,
-                      icon: const Icon(Icons.add_a_photo, size: 16),
-                      label: const Text('Tambah'),
-                    ),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 15, color: accent),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Total: ${_fotos.length} foto \u2022 Hemat penyimpanan: $totalKb KB (${(totalKb / 1024).toStringAsFixed(2)} MB)',
-                  style: TextStyle(fontSize: 12, color: Colors.green.shade800, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Target GDrive: Folder FOTO BUKTI (1_Bukti_Pembelian_Modal & 2_Bukti_Penjualan_COD)',
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(label, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, fontWeight: FontWeight.w500)),
                 ),
               ],
             ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          children: [
-            ChoiceChip(label: Text('Semua (${_fotos.length})', style: const TextStyle(fontSize: 11)), selected: _filter == 'SEMUA', onSelected: (_) => setState(() => _filter = 'SEMUA')),
-            ChoiceChip(label: const Text('Pembelian / Modal', style: TextStyle(fontSize: 11)), selected: _filter == 'BELI', onSelected: (_) => setState(() => _filter = 'BELI')),
-            ChoiceChip(label: const Text('Penjualan / COD', style: TextStyle(fontSize: 11)), selected: _filter == 'JUAL', onSelected: (_) => setState(() => _filter = 'JUAL')),
+            const SizedBox(height: 8),
+            Text(value, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: accent)),
+            const SizedBox(height: 2),
+            Text(sub, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
           ],
         ),
-        const SizedBox(height: 10),
-        if (filtered.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Text(
-                'Belum ada foto bukti. Lampirkan foto saat input Modal/Penjualan di Menu 1, atau klik tombol "Tambah" di atas.',
-                textAlign: TextAlign.center,
+      );
+    }
+
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 960),
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.025), blurRadius: 8, offset: const Offset(0, 2)),
+                ],
+              ),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.photo_library_outlined, color: navy, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'Galeri Foto Bukti (Auto-Compress)',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: navy),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _showUploadDialog,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: navy,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.add_a_photo, size: 16, color: gold),
+                        label: const Text('Tambah', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: kpiBox('Total Foto Bukti', '${_fotos.length} Foto', '$beliCount modal  |  $jualCount jual/COD', Icons.collections_outlined, navy)),
+                      const SizedBox(width: 10),
+                      Expanded(child: kpiBox('Ukuran Tersimpan', '${(totalKb / 1024).toStringAsFixed(2)} MB', '$totalKb KB (terkompresi otomatis)', Icons.sd_storage_outlined, const Color(0xFF15803D))),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: border),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.verified_outlined, size: 15, color: Colors.grey.shade600),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Foto bukti dikompresi otomatis agar ringan dan tersimpan rapi.',
+                            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-          )
-        else
-          for (final f in filtered)
-            Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: ListTile(
-                onTap: () => _showZoomDialog(f),
-                leading: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Image.memory(
-                    base64Decode(f.imageBase64),
-                    width: 56,
-                    height: 56,
-                    fit: BoxFit.cover,
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                ('SEMUA', 'Semua (${_fotos.length})'),
+                ('BELI', 'Pembelian / Modal ($beliCount)'),
+                ('JUAL', 'Penjualan / COD ($jualCount)'),
+              ].map((pair) {
+                final active = _filter == pair.$1;
+                return ChoiceChip(
+                  label: Text(
+                    pair.$2,
+                    style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.w600 : FontWeight.w500, color: active ? Colors.white : navy),
+                  ),
+                  selected: active,
+                  selectedColor: navy,
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: active ? navy : border),
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _filter = pair.$1),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            if (filtered.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: border),
+                ),
+                child: Column(
+                  children: [
+                    Icon(Icons.photo_camera_back_outlined, size: 44, color: Colors.grey.shade400),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Belum ada foto bukti. Lampirkan saat input Modal/Penjualan atau klik tombol di bawah.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _showUploadDialog,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: navy,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      icon: const Icon(Icons.add_a_photo, size: 16, color: gold),
+                      label: const Text('Tambah Foto Bukti'),
+                    ),
+                  ],
+                ),
+              )
+            else
+              for (final f in filtered)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: border),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 6, offset: const Offset(0, 2)),
+                    ],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _showZoomDialog(f),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.memory(
+                                base64Decode(f.imageBase64),
+                                width: 60,
+                                height: 60,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    f.namaFileOtomatis,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: navy),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${f.tipeBukti}  |  ${f.ukuranKb} KB  |  ${f.tanggalUpload}',
+                                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                                  ),
+                                  if (f.catatan.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(f.catatan, style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626), size: 20),
+                              onPressed: () async {
+                                await DatabaseHelper.instance.deleteFotoBukti(f.fotoId);
+                                await _load();
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                title: Text(
-                  f.namaFileOtomatis,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  '${f.tipeBukti} \u2022 ${f.ukuranKb} KB \u2022 ${f.tanggalUpload}${f.catatan.isNotEmpty ? '\n${f.catatan}' : ''}',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red, size: 20),
-                  onPressed: () async {
-                    await DatabaseHelper.instance.deleteFotoBukti(f.fotoId);
-                    await _load();
-                  },
-                ),
-              ),
-            ),
-      ],
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
     );
   }
 }

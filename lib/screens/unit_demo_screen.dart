@@ -531,9 +531,13 @@ class _UnitDemoScreenState extends State<UnitDemoScreen> {
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
 
+    const navy = Color(0xFF0F1E3A);
+    const gold = Color(0xFFC9A227);
+    const surface = Color(0xFFF8FAFC);
+    const border = Color(0xFFE2E8F0);
+
     final summary = _activeSummary;
     final double draftTotal = _draftModals.fold(0, (sum, e) => sum + e.nominal);
-    final bool isMobile = MediaQuery.of(context).size.width < 650;
     final bool showForm = widget.showFormNotifier.value;
 
     final int countBelum = _activeSales.where((s) => s.isBelumBayar).length;
@@ -544,655 +548,1026 @@ class _UnitDemoScreenState extends State<UnitDemoScreen> {
       return true;
     }).toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-      children: [
-        // FORM UNIT BARU
-        if (showForm)
-          Card(
-            elevation: 2,
-            margin: const EdgeInsets.only(bottom: 14),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Form Unit / Proyek Baru', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: _presetProyek
-                        .map((p) => ChoiceChip(
-                              label: Text(p, style: const TextStyle(fontSize: 11)),
-                              selected: _proyekCtrl.text == p,
+    BoxDecoration cardDeco({Color? borderColor}) => BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: borderColor ?? border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.025),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        );
+
+    InputDecoration fieldDeco(String label, {String? hint}) => InputDecoration(
+          labelText: label,
+          hintText: hint,
+          filled: true,
+          fillColor: surface,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: border)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: border)),
+        );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool isWide = constraints.maxWidth >= 680;
+
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
+              children: [
+                // FORM UNIT BARU
+                if (showForm)
+                  Container(
+                    decoration: cardDeco(),
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.add_business_outlined, color: navy, size: 20),
+                            SizedBox(width: 8),
+                            Text('Form Unit / Proyek Baru', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: navy)),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: _presetProyek.map((p) {
+                            final active = _proyekCtrl.text == p;
+                            return ChoiceChip(
+                              label: Text(p, style: TextStyle(fontSize: 11.5, color: active ? Colors.white : navy)),
+                              selected: active,
+                              selectedColor: navy,
+                              backgroundColor: surface,
+                              side: BorderSide(color: active ? navy : border),
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
                               onSelected: (_) => setState(() => _proyekCtrl.text = p),
-                            ))
-                        .toList(),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 96,
-                        child: TextField(
-                          controller: _noUnitCtrl,
-                          decoration: const InputDecoration(labelText: 'No *', hintText: '003', border: OutlineInputBorder(), isDense: true),
+                            );
+                          }).toList(),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _namaUnitCtrl,
-                          decoration: const InputDecoration(labelText: 'Nama Unit / Barang *', hintText: 'Avanza / CRF / Besi 2 Ton', border: OutlineInputBorder(), isDense: true),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 96,
+                              child: TextField(
+                                controller: _noUnitCtrl,
+                                decoration: fieldDeco('No *', hint: '003'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: _namaUnitCtrl,
+                                decoration: fieldDeco('Nama Unit / Barang *', hint: 'Avanza / CRF / Besi 2 Ton'),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _proyekCtrl,
-                    decoration: const InputDecoration(labelText: 'Kategori / Nama Proyek', border: OutlineInputBorder(), isDense: true),
-                  ),
-                  const SizedBox(height: 14),
-                  const Text('Rincian Modal Pisah (Bisa Tambah, Edit, Hapus)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: _presetKategoriModal
-                        .map((k) => ActionChip(
-                              label: Text(k, style: const TextStyle(fontSize: 11)),
-                              onPressed: () => setState(() => _katModalCtrl.text = k),
-                            ))
-                        .toList(),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _katModalCtrl,
-                    decoration: const InputDecoration(labelText: 'Kategori Modal', border: OutlineInputBorder(), isDense: true),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _deskModalCtrl,
-                    decoration: const InputDecoration(labelText: 'Keterangan (Opsional)', border: OutlineInputBorder(), isDense: true),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _nomModalCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'Nominal (Rp)', border: OutlineInputBorder(), isDense: true),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _proyekCtrl,
+                          decoration: fieldDeco('Kategori / Nama Proyek'),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: _addOrUpdateDraftModal,
-                        icon: Icon(_editingDraftIndex == null ? Icons.add : Icons.check, size: 18),
-                        label: Text(_editingDraftIndex == null ? 'Tambah' : 'Update'),
-                      ),
-                    ],
-                  ),
-                  if (_draftModals.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(8)),
-                      child: Column(
-                        children: [
-                          for (int i = 0; i < _draftModals.length; i++)
-                            ListTile(
-                              dense: true,
-                              title: Text('${_draftModals[i].kategori} \u2022 ${_rp.format(_draftModals[i].nominal)}'),
-                              subtitle: _draftModals[i].deskripsi.isEmpty ? null : Text(_draftModals[i].deskripsi),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.edit, size: 18),
-                                    onPressed: () {
-                                      setState(() {
-                                        _editingDraftIndex = i;
-                                        _katModalCtrl.text = _draftModals[i].kategori;
-                                        _deskModalCtrl.text = _draftModals[i].deskripsi;
-                                        _nomModalCtrl.text = _draftModals[i].nominal.toStringAsFixed(0);
-                                      });
-                                    },
+                        const SizedBox(height: 14),
+                        const Text('Rincian Modal Pisah (Bisa Tambah, Edit, Hapus)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: navy)),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: _presetKategoriModal
+                              .map((k) => ActionChip(
+                                    label: Text(k, style: const TextStyle(fontSize: 11.5, color: navy)),
+                                    backgroundColor: surface,
+                                    side: const BorderSide(color: border),
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () => setState(() => _katModalCtrl.text = k),
+                                  ))
+                              .toList(),
+                        ),
+                        const SizedBox(height: 8),
+                        if (isWide)
+                          Row(
+                            children: [
+                              Expanded(child: TextField(controller: _katModalCtrl, decoration: fieldDeco('Kategori Modal'))),
+                              const SizedBox(width: 8),
+                              Expanded(child: TextField(controller: _deskModalCtrl, decoration: fieldDeco('Keterangan (Opsional)'))),
+                            ],
+                          )
+                        else ...[
+                          TextField(controller: _katModalCtrl, decoration: fieldDeco('Kategori Modal')),
+                          const SizedBox(height: 8),
+                          TextField(controller: _deskModalCtrl, decoration: fieldDeco('Keterangan (Opsional)')),
+                        ],
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _nomModalCtrl,
+                                keyboardType: TextInputType.number,
+                                decoration: fieldDeco('Nominal (Rp)'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.icon(
+                              onPressed: _addOrUpdateDraftModal,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: navy,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: Icon(_editingDraftIndex == null ? Icons.add : Icons.check, size: 17, color: gold),
+                              label: Text(_editingDraftIndex == null ? 'Tambah' : 'Update'),
+                            ),
+                          ],
+                        ),
+                        if (_draftModals.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: border),
+                            ),
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < _draftModals.length; i++)
+                                  ListTile(
+                                    dense: true,
+                                    title: Text(
+                                      '${_draftModals[i].kategori}  |  ${_rp.format(_draftModals[i].nominal)}',
+                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                    ),
+                                    subtitle: _draftModals[i].deskripsi.isEmpty ? null : Text(_draftModals[i].deskripsi),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          icon: const Icon(Icons.edit, size: 18),
+                                          onPressed: () {
+                                            setState(() {
+                                              _editingDraftIndex = i;
+                                              _katModalCtrl.text = _draftModals[i].kategori;
+                                              _deskModalCtrl.text = _draftModals[i].deskripsi;
+                                              _nomModalCtrl.text = _draftModals[i].nominal.toStringAsFixed(0);
+                                            });
+                                          },
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete, size: 18, color: Colors.red),
+                                          onPressed: () => setState(() => _draftModals.removeAt(i)),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete, size: 18, color: Colors.red),
-                                    onPressed: () => setState(() => _draftModals.removeAt(i)),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      const Text('Total Modal:', style: TextStyle(fontWeight: FontWeight.bold, color: navy)),
+                                      Text(_rp.format(draftTotal), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: navy)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _submitUnitBaru,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: navy,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(Icons.save, color: gold, size: 18),
+                            label: const Text('SUBMIT UNIT & SIMPAN MODAL', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // PEMILIH UNIT AKTIF
+                if (_allUnits.isNotEmpty)
+                  Container(
+                    decoration: cardDeco(),
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.inventory_2_outlined, size: 18, color: navy),
+                                SizedBox(width: 8),
+                                Text('Unit / Proyek Aktif', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: navy)),
+                              ],
+                            ),
+                            if (summary != null)
+                              TextButton.icon(
+                                onPressed: () => _confirmDeleteUnit(summary.unit),
+                                icon: const Icon(Icons.delete_outline, size: 16, color: Color(0xFFDC2626)),
+                                label: const Text('Hapus Unit', style: TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
+                                style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          value: _selectedUnitId,
+                          isExpanded: true,
+                          decoration: fieldDeco('Pilih Unit'),
+                          items: _allUnits
+                              .map((s) => DropdownMenuItem(
+                                    value: s.unit.unitId,
+                                    child: Text(
+                                      '[${s.unit.noUnit}] ${s.unit.namaUnit}  |  ${s.unit.namaProyek}',
+                                      overflow: TextOverflow.ellipsis,
+                                      maxLines: 1,
+                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: navy),
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) _loadData(selectUnitId: val);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                const SizedBox(height: 12),
+
+                if (summary != null) ...[
+                  // 1. KPI Row / 2x2 Grid (Ringkas & Berikon)
+                  if (isWide)
+                    Row(
+                      children: [
+                        Expanded(child: _kpiCard('Total Modal', _rp.format(summary.totalModal), navy, Icons.account_balance_wallet_outlined)),
+                        const SizedBox(width: 10),
+                        Expanded(child: _kpiCard('Total Penjualan', _rp.format(summary.totalPenjualan), const Color(0xFF1D4ED8), Icons.point_of_sale_rounded)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _kpiCard(
+                            summary.isProfit ? 'Laba Bersih' : 'Sisa Modal',
+                            '${summary.isProfit ? '+' : ''}${_rp.format(summary.selisih)}',
+                            summary.isProfit ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                            summary.isProfit ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _kpiCard(
+                            'Margin Profit',
+                            '${summary.marginPersen.toStringAsFixed(1)}%',
+                            summary.isProfit ? const Color(0xFF15803D) : const Color(0xFFD97706),
+                            Icons.pie_chart_outline_rounded,
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: _kpiCard('Total Modal', _rp.format(summary.totalModal), navy, Icons.account_balance_wallet_outlined)),
+                            const SizedBox(width: 8),
+                            Expanded(child: _kpiCard('Total Penjualan', _rp.format(summary.totalPenjualan), const Color(0xFF1D4ED8), Icons.point_of_sale_rounded)),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _kpiCard(
+                                summary.isProfit ? 'Laba Bersih' : 'Sisa Modal',
+                                '${summary.isProfit ? '+' : ''}${_rp.format(summary.selisih)}',
+                                summary.isProfit ? const Color(0xFF15803D) : const Color(0xFFDC2626),
+                                summary.isProfit ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _kpiCard(
+                                'Margin Profit',
+                                '${summary.marginPersen.toStringAsFixed(1)}%',
+                                summary.isProfit ? const Color(0xFF15803D) : const Color(0xFFD97706),
+                                Icons.pie_chart_outline_rounded,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 10),
+
+                  // Banner Evaluasi Pembayaran (Aksen Garis Kiri)
+                  Container(
+                    decoration: cardDeco(
+                      borderColor: summary.totalBelumBayar > 0 ? const Color(0xFFFDE68A) : const Color(0xFFBBF7D0),
+                    ),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 4,
+                            decoration: BoxDecoration(
+                              color: summary.totalBelumBayar > 0 ? const Color(0xFFD97706) : const Color(0xFF16A34A),
+                              borderRadius: const BorderRadius.only(topLeft: Radius.circular(14), bottomLeft: Radius.circular(14)),
+                            ),
+                          ),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    summary.totalBelumBayar > 0 ? Icons.warning_amber_rounded : Icons.check_circle_outline_rounded,
+                                    color: summary.totalBelumBayar > 0 ? const Color(0xFFD97706) : const Color(0xFF16A34A),
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 18,
+                                      runSpacing: 4,
+                                      children: [
+                                        Text(
+                                          'Sudah Lunas: ${_rp.format(summary.totalLunas)} ($countLunas transaksi)',
+                                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                                        ),
+                                        Text(
+                                          'Belum Bayar (Invoice): ${_rp.format(summary.totalBelumBayar)} ($countBelum transaksi)',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: summary.totalBelumBayar > 0 ? const Color(0xFFD97706) : Colors.grey.shade600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text('Total Modal:', style: TextStyle(fontWeight: FontWeight.bold)),
-                                Text(_rp.format(draftTotal), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                              ],
-                            ),
                           ),
                         ],
                       ),
                     ),
-                  ],
+                  ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _submitUnitBaru,
-                      icon: const Icon(Icons.save),
-                      label: const Text('SUBMIT UNIT & SIMPAN MODAL'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
 
-        // PEMILIH UNIT AKTIF
-        if (_allUnits.isNotEmpty) ...[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Unit / Proyek Aktif', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              if (summary != null)
-                TextButton.icon(
-                  onPressed: () => _confirmDeleteUnit(summary.unit),
-                  icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
-                  label: const Text('Hapus Unit', style: TextStyle(fontSize: 12, color: Colors.red)),
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<String>(
-            value: _selectedUnitId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              isDense: true,
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            ),
-            items: _allUnits
-                .map((s) => DropdownMenuItem(
-                      value: s.unit.unitId,
-                      child: Text(
-                        '[${s.unit.noUnit}] ${s.unit.namaUnit} \u2022 ${s.unit.namaProyek}',
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    ))
-                .toList(),
-            onChanged: (val) {
-              if (val != null) _loadData(selectUnitId: val);
-            },
-          ),
-        ],
-
-        const SizedBox(height: 12),
-
-        if (summary != null) ...[
-          // 1. KPI Grid 2x2
-          GridView.count(
-            crossAxisCount: isMobile ? 2 : 4,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: isMobile ? 2.05 : 2.3,
-            children: [
-              _kpiCard('Total Modal', _rp.format(summary.totalModal), Colors.indigo),
-              _kpiCard('Total Penjualan', _rp.format(summary.totalPenjualan), Colors.teal),
-              _kpiCard(
-                summary.isProfit ? 'Laba Bersih' : 'Sisa Modal',
-                '${summary.isProfit ? '+' : ''}${_rp.format(summary.selisih)}',
-                summary.isProfit ? Colors.green.shade700 : Colors.red.shade700,
-              ),
-              _kpiCard(
-                'Margin Profit',
-                '${summary.marginPersen.toStringAsFixed(1)}%',
-                summary.isProfit ? Colors.green.shade800 : Colors.orange.shade800,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          // Banner Evaluasi Pembayaran (Lunas vs Belum Bayar)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: summary.totalBelumBayar > 0 ? Colors.orange.shade50 : Colors.green.shade50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: summary.totalBelumBayar > 0 ? Colors.orange.shade300 : Colors.green.shade300,
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  summary.totalBelumBayar > 0 ? Icons.warning_amber_rounded : Icons.check_circle_outline,
-                  color: summary.totalBelumBayar > 0 ? Colors.orange.shade800 : Colors.green.shade700,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Sudah Lunas: ${_rp.format(summary.totalLunas)} ($countLunas transaksi)',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.green.shade900),
-                      ),
-                      Text(
-                        'Belum Bayar (Invoice): ${_rp.format(summary.totalBelumBayar)} ($countBelum transaksi)',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: summary.totalBelumBayar > 0 ? Colors.orange.shade900 : Colors.grey.shade700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // 2. Grafik Modal vs Penjualan
-          Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Grafik Modal vs Penjualan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  Text(
-                    '${summary.unit.namaUnit} (${summary.unit.namaProyek})',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 195,
-                    child: BarChart(
-                      BarChartData(
-                        alignment: BarChartAlignment.spaceAround,
-                        maxY: ((summary.totalModal > summary.totalPenjualan
-                                    ? summary.totalModal
-                                    : summary.totalPenjualan) *
-                                1.25)
-                            .clamp(1000000, double.infinity),
-                        titlesData: FlTitlesData(
-                          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                          leftTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 44,
-                              getTitlesWidget: (val, meta) => Text(
-                                '${(val / 1000000).toStringAsFixed(0)}jt',
-                                style: const TextStyle(fontSize: 10),
+                  // 2. Grafik Modal vs Penjualan (Bersih tanpa garis vertikal)
+                  Container(
+                    decoration: cardDeco(),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.bar_chart_rounded, color: navy, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Grafik Modal vs Penjualan', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: navy)),
+                                  Text(
+                                    '${summary.unit.namaUnit} (${summary.unit.namaProyek})',
+                                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          bottomTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 38,
-                              getTitlesWidget: (val, meta) {
-                                const labels = ['Modal', 'Penjualan', 'Selisih'];
-                                final idx = val.toInt();
-                                return Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Text(
-                                    idx >= 0 && idx < labels.length ? labels[idx] : '',
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                        borderData: FlBorderData(show: false),
-                        barGroups: [
-                          BarChartGroupData(x: 0, barRods: [BarChartRodData(toY: summary.totalModal, color: Colors.indigo, width: 30, borderRadius: BorderRadius.circular(6))]),
-                          BarChartGroupData(x: 1, barRods: [BarChartRodData(toY: summary.totalPenjualan, color: Colors.teal, width: 30, borderRadius: BorderRadius.circular(6))]),
-                          BarChartGroupData(x: 2, barRods: [BarChartRodData(toY: summary.selisih.abs(), color: summary.isProfit ? Colors.green : Colors.redAccent, width: 30, borderRadius: BorderRadius.circular(6))]),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // 3. Rincian Modal Tersimpan
-          Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Rincian Modal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      FilledButton.tonalIcon(
-                        onPressed: () => _showModalEditDialog(),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Tambah'),
-                      ),
-                    ],
-                  ),
-                  const Divider(),
-                  for (final m in _activeModals)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.account_balance_wallet_outlined, color: Colors.indigo, size: 20),
-                      title: Text('${m.kategoriModal} \u2022 ${_rp.format(m.nominal)}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      subtitle: Text('${m.tanggal}${m.deskripsi.isNotEmpty ? ' \u2022 ${m.deskripsi}' : ''}', style: const TextStyle(fontSize: 12)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.edit, size: 18), onPressed: () => _showModalEditDialog(existing: m)),
-                          IconButton(
-                            visualDensity: VisualDensity.compact,
-                            icon: const Icon(Icons.delete, size: 18, color: Colors.red),
-                            onPressed: () async {
-                              await DatabaseHelper.instance.softDeleteModal(m.modalId, m.unitId);
-                              widget.onDataChanged();
-                              await _loadData(selectUnitId: _selectedUnitId);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // 4. Form Penjualan + TTD Digital + Evaluasi List Penjualan
-          Card(
-            elevation: 2,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(
-                        child: Text('Tambah Penjualan & Nota', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          final ok = await showSignaturePadDialog(context);
-                          if (ok) _snack('TTD Digital tersimpan dan siap muncul di Nota!');
-                        },
-                        icon: const Icon(Icons.draw, size: 16),
-                        label: const Text('TTD Digital'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: _jenisJual,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Jenis Penjualan', border: OutlineInputBorder(), isDense: true),
-                    items: const [
-                      DropdownMenuItem(value: 'Jual Utuh / Borongan', child: Text('Jual Utuh / Borongan')),
-                      DropdownMenuItem(value: 'Jual Pisah / Eceran', child: Text('Jual Pisah / Eceran (Part/Kg/Item)')),
-                    ],
-                    onChanged: (v) => setState(() => _jenisJual = v ?? 'Jual Utuh / Borongan'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _itemJualCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama Item Terjual *',
-                      hintText: 'Unit Mobil / Knalpot / Velg / Besi 200kg',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _nomJualCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Nominal Jual (Rp) *',
-                      hintText: '1500000',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: DropdownButtonFormField<String>(
-                          value: _metodeBayar,
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Pembayaran', border: OutlineInputBorder(), isDense: true),
-                          items: const [
-                            DropdownMenuItem(value: 'Cash', child: Text('Cash (Lunas)')),
-                            DropdownMenuItem(value: 'Transfer', child: Text('Transfer (Lunas)')),
-                            DropdownMenuItem(value: 'Pending / Invoice', child: Text('Pending / Invoice (Belum Bayar)')),
                           ],
-                          onChanged: (v) => setState(() => _metodeBayar = v ?? 'Cash'),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          controller: _pembeliCtrl,
-                          decoration: const InputDecoration(labelText: 'Pembeli', border: OutlineInputBorder(), isDense: true),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final res = await EvidenceConfig.pickAndCompress();
-                          if (res != null) setState(() => _pendingSalePhoto = res);
-                        },
-                        icon: const Icon(Icons.add_a_photo, size: 16),
-                        label: Text(_pendingSalePhoto == null ? 'Foto Bukti Jual / COD' : 'Ganti Foto ( KB)'),
-                      ),
-                      if (_pendingSalePhoto != null) ...[
-                        const SizedBox(width: 8),
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 18, color: Colors.red),
-                          onPressed: () => setState(() => _pendingSalePhoto = null),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _submitPenjualan,
-                      icon: const Icon(Icons.receipt_long),
-                      label: Text(_pendingSalePhoto == null ? 'SUBMIT & BUKA NOTA OTOMATIS' : 'SUBMIT + SIMPAN FOTO (\ KB)'),
-                    ),
-                  ),
-                  const Divider(height: 22),
-
-                  // Filter Evaluasi Lunas vs Belum Bayar
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      ChoiceChip(
-                        label: Text('Semua (${_activeSales.length})', style: const TextStyle(fontSize: 11)),
-                        selected: _filterBayar == 'SEMUA',
-                        onSelected: (_) => setState(() => _filterBayar = 'SEMUA'),
-                      ),
-                      ChoiceChip(
-                        label: Text('Belum Bayar ($countBelum)', style: const TextStyle(fontSize: 11)),
-                        selected: _filterBayar == 'BELUM',
-                        selectedColor: Colors.orange.shade200,
-                        onSelected: (_) => setState(() => _filterBayar = 'BELUM'),
-                      ),
-                      ChoiceChip(
-                        label: Text('Lunas ($countLunas)', style: const TextStyle(fontSize: 11)),
-                        selected: _filterBayar == 'LUNAS',
-                        selectedColor: Colors.green.shade200,
-                        onSelected: (_) => setState(() => _filterBayar = 'LUNAS'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (filteredSales.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Text('Tidak ada data penjualan pada filter ini.', style: TextStyle(fontSize: 13)),
-                    )
-                  else
-                    for (final s in filteredSales)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: s.isBelumBayar ? Colors.orange.shade50 : Colors.grey.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: s.isBelumBayar ? Colors.orange.shade300 : Colors.grey.shade300,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${s.namaItem} \u2022 ${_rp.format(s.nominalJual)}',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          height: 180,
+                          child: BarChart(
+                            BarChartData(
+                              alignment: BarChartAlignment.spaceAround,
+                              maxY: ((summary.totalModal > summary.totalPenjualan
+                                          ? summary.totalModal
+                                          : summary.totalPenjualan) *
+                                      1.25)
+                                  .clamp(1000000, double.infinity),
+                              gridData: FlGridData(
+                                show: true,
+                                drawVerticalLine: false,
+                                getDrawingHorizontalLine: (_) => const FlLine(color: border, strokeWidth: 1, dashArray: [4, 4]),
+                              ),
+                              titlesData: FlTitlesData(
+                                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                                leftTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 44,
+                                    getTitlesWidget: (val, meta) => Text(
+                                      '${(val / 1000000).toStringAsFixed(0)}jt',
+                                      style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
+                                    ),
                                   ),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: s.isBelumBayar ? Colors.orange.shade700 : Colors.green.shade700,
-                                    borderRadius: BorderRadius.circular(4),
+                                bottomTitles: AxisTitles(
+                                  sideTitles: SideTitles(
+                                    showTitles: true,
+                                    reservedSize: 30,
+                                    getTitlesWidget: (val, meta) {
+                                      const labels = ['Modal', 'Penjualan', 'Selisih'];
+                                      final idx = val.toInt();
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Text(
+                                          idx >= 0 && idx < labels.length ? labels[idx] : '',
+                                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: navy),
+                                        ),
+                                      );
+                                    },
                                   ),
-                                  child: Text(
-                                    s.statusBayar,
-                                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                                  ),
+                                ),
+                              ),
+                              borderData: FlBorderData(show: false),
+                              barGroups: [
+                                BarChartGroupData(
+                                  x: 0,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: summary.totalModal,
+                                      color: navy,
+                                      width: 36,
+                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                    ),
+                                  ],
+                                ),
+                                BarChartGroupData(
+                                  x: 1,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: summary.totalPenjualan,
+                                      color: const Color(0xFF1D4ED8),
+                                      width: 36,
+                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                    ),
+                                  ],
+                                ),
+                                BarChartGroupData(
+                                  x: 2,
+                                  barRods: [
+                                    BarChartRodData(
+                                      toY: summary.selisih.abs(),
+                                      color: summary.isProfit ? const Color(0xFF16A34A) : const Color(0xFFEF4444),
+                                      width: 36,
+                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${s.noInvoice.isEmpty ? s.jualId : s.noInvoice} \u2022 ${s.tanggalJual} \u2022 ${s.pembeli.isEmpty ? '-' : s.pembeli} (${s.metodeBayar})',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // 3. Rincian Modal Tersimpan
+                  Container(
+                    decoration: cardDeco(),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Row(
                               children: [
-                                if (s.isBelumBayar)
-                                  FilledButton.tonalIcon(
-                                    onPressed: () => _tandaiLunasDialog(s),
-                                    icon: const Icon(Icons.check_circle, size: 15),
-                                    label: const Text('Lunasi', style: TextStyle(fontSize: 11)),
-                                  ),
-                                const SizedBox(width: 6),
-                                OutlinedButton.icon(
-                                  onPressed: () => showNotaPenjualanDialog(context, unit: summary.unit, sale: s),
-                                  icon: const Icon(Icons.receipt_long, size: 15),
-                                  label: const Text('Nota', style: TextStyle(fontSize: 11)),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: 'Edit Penjualan',
-                                  icon: const Icon(Icons.edit, size: 18),
-                                  onPressed: () => _showSaleEditDialog(s),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: 'Hapus Penjualan',
-                                  icon: const Icon(Icons.delete, size: 18, color: Colors.red),
-                                  onPressed: () async {
-                                    final ok = await showDialog<bool>(
-                                      context: context,
-                                      builder: (ctx) => AlertDialog(
-                                        title: const Text('Hapus Penjualan?'),
-                                        content: Text('Transaksi "${s.namaItem}" akan dihapus dan disinkronkan ke Google Sheets.'),
-                                        actions: [
-                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-                                          FilledButton(
-                                            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                                            onPressed: () => Navigator.pop(ctx, true),
-                                            child: const Text('Hapus'),
-                                          ),
-                                        ],
+                                Icon(Icons.account_balance_wallet_outlined, color: navy, size: 19),
+                                SizedBox(width: 8),
+                                Text('Rincian Modal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: navy)),
+                              ],
+                            ),
+                            FilledButton.icon(
+                              onPressed: () => _showModalEditDialog(),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: navy,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: const Icon(Icons.add, size: 16, color: gold),
+                              label: const Text('Tambah', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        for (final m in _activeModals)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: border),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${m.kategoriModal}  |  ${_rp.format(m.nominal)}',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: navy),
                                       ),
-                                    );
-                                    if (ok == true) {
-                                      await DatabaseHelper.instance.softDeletePenjualan(s.jualId, s.unitId);
-                                      widget.onDataChanged();
-                                      await _loadData(selectUnitId: _selectedUnitId);
-                                      _snack('Transaksi dihapus & disinkronkan.');
-                                    }
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${m.tanggal}${m.deskripsi.isNotEmpty ? '  |  ${m.deskripsi}' : ''}',
+                                        style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.edit_outlined, size: 18, color: navy),
+                                  onPressed: () => _showModalEditDialog(existing: m),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFDC2626)),
+                                  onPressed: () async {
+                                    await DatabaseHelper.instance.softDeleteModal(m.modalId, m.unitId);
+                                    widget.onDataChanged();
+                                    await _loadData(selectUnitId: _selectedUnitId);
                                   },
                                 ),
                               ],
                             ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // 4. Form Penjualan + TTD Digital + List Penjualan
+                  Container(
+                    decoration: cardDeco(),
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Expanded(
+                              child: Row(
+                                children: [
+                                  Icon(Icons.receipt_long_rounded, color: navy, size: 19),
+                                  SizedBox(width: 8),
+                                  Text('Tambah Penjualan & Nota', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: navy)),
+                                ],
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final ok = await showSignaturePadDialog(context);
+                                if (ok) _snack('TTD Digital tersimpan dan siap muncul di Nota!');
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: navy,
+                                side: const BorderSide(color: border),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: const Icon(Icons.draw, size: 15),
+                              label: const Text('TTD Digital', style: TextStyle(fontSize: 12)),
+                            ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: 12),
+                        if (isWide) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  value: _jenisJual,
+                                  isExpanded: true,
+                                  decoration: fieldDeco('Jenis Penjualan'),
+                                  items: const [
+                                    DropdownMenuItem(value: 'Jual Utuh / Borongan', child: Text('Jual Utuh / Borongan')),
+                                    DropdownMenuItem(value: 'Jual Pisah / Eceran', child: Text('Jual Pisah / Eceran (Part/Kg/Item)')),
+                                  ],
+                                  onChanged: (v) => setState(() => _jenisJual = v ?? 'Jual Utuh / Borongan'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  value: _metodeBayar,
+                                  isExpanded: true,
+                                  decoration: fieldDeco('Pembayaran'),
+                                  items: const [
+                                    DropdownMenuItem(value: 'Cash', child: Text('Cash (Lunas)')),
+                                    DropdownMenuItem(value: 'Transfer', child: Text('Transfer (Lunas)')),
+                                    DropdownMenuItem(value: 'Pending / Invoice', child: Text('Pending / Invoice (Belum Bayar)')),
+                                  ],
+                                  onChanged: (v) => setState(() => _metodeBayar = v ?? 'Cash'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: _itemJualCtrl,
+                                  decoration: fieldDeco('Nama Item Terjual *', hint: 'Unit Mobil / Knalpot / Velg / Besi 200kg'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _nomJualCtrl,
+                                  keyboardType: TextInputType.number,
+                                  decoration: fieldDeco('Nominal Jual (Rp) *', hint: '1500000'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _pembeliCtrl,
+                                  decoration: fieldDeco('Pembeli / Customer'),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final res = await EvidenceConfig.pickAndCompress();
+                                  if (res != null) setState(() => _pendingSalePhoto = res);
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: navy,
+                                  side: const BorderSide(color: border),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                                label: Text(_pendingSalePhoto == null ? 'Foto Bukti Jual / COD' : 'Foto Terlampir (Ganti)', style: const TextStyle(fontSize: 12.5)),
+                              ),
+                              if (_pendingSalePhoto != null)
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 18, color: Colors.red),
+                                  onPressed: () => setState(() => _pendingSalePhoto = null),
+                                ),
+                            ],
+                          ),
+                        ] else ...[
+                          DropdownButtonFormField<String>(
+                            value: _jenisJual,
+                            isExpanded: true,
+                            decoration: fieldDeco('Jenis Penjualan'),
+                            items: const [
+                              DropdownMenuItem(value: 'Jual Utuh / Borongan', child: Text('Jual Utuh / Borongan')),
+                              DropdownMenuItem(value: 'Jual Pisah / Eceran', child: Text('Jual Pisah / Eceran (Part/Kg/Item)')),
+                            ],
+                            onChanged: (v) => setState(() => _jenisJual = v ?? 'Jual Utuh / Borongan'),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _itemJualCtrl,
+                            decoration: fieldDeco('Nama Item Terjual *', hint: 'Unit Mobil / Knalpot / Velg / Besi 200kg'),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _nomJualCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: fieldDeco('Nominal Jual (Rp) *', hint: '1500000'),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: DropdownButtonFormField<String>(
+                                  value: _metodeBayar,
+                                  isExpanded: true,
+                                  decoration: fieldDeco('Pembayaran'),
+                                  items: const [
+                                    DropdownMenuItem(value: 'Cash', child: Text('Cash (Lunas)')),
+                                    DropdownMenuItem(value: 'Transfer', child: Text('Transfer (Lunas)')),
+                                    DropdownMenuItem(value: 'Pending / Invoice', child: Text('Pending / Invoice (Belum Bayar)')),
+                                  ],
+                                  onChanged: (v) => setState(() => _metodeBayar = v ?? 'Cash'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: TextField(
+                                  controller: _pembeliCtrl,
+                                  decoration: fieldDeco('Pembeli'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final res = await EvidenceConfig.pickAndCompress();
+                                  if (res != null) setState(() => _pendingSalePhoto = res);
+                                },
+                                icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                                label: Text(_pendingSalePhoto == null ? 'Foto Bukti Jual / COD' : 'Foto Terlampir (Ganti)'),
+                              ),
+                              if (_pendingSalePhoto != null) ...[
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 18, color: Colors.red),
+                                  onPressed: () => setState(() => _pendingSalePhoto = null),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _submitPenjualan,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: navy,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            icon: const Icon(Icons.receipt_long, color: gold, size: 18),
+                            label: Text(
+                              _pendingSalePhoto == null ? 'SUBMIT & BUKA NOTA OTOMATIS' : 'SUBMIT + SIMPAN FOTO & BUKA NOTA',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 24, color: border),
+
+                        // Filter Evaluasi Lunas vs Belum Bayar
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            ('SEMUA', 'Semua (${_activeSales.length})'),
+                            ('BELUM', 'Belum Bayar ($countBelum)'),
+                            ('LUNAS', 'Lunas ($countLunas)'),
+                          ].map((pair) {
+                            final key = pair.$1;
+                            final label = pair.$2;
+                            final active = _filterBayar == key;
+                            return ChoiceChip(
+                              label: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                                  color: active ? Colors.white : navy,
+                                ),
+                              ),
+                              selected: active,
+                              selectedColor: navy,
+                              backgroundColor: surface,
+                              side: BorderSide(color: active ? navy : border),
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) => setState(() => _filterBayar = key),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 10),
+                        if (filteredSales.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text('Tidak ada data penjualan pada filter ini.', style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+                          )
+                        else
+                          for (final s in filteredSales)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: s.isBelumBayar ? const Color(0xFFFDE68A) : border),
+                              ),
+                              child: IntrinsicHeight(
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 4,
+                                      decoration: BoxDecoration(
+                                        color: s.isBelumBayar ? const Color(0xFFD97706) : const Color(0xFF16A34A),
+                                        borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    '${s.namaItem}  |  ${_rp.format(s.nominalJual)}',
+                                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: navy),
+                                                  ),
+                                                ),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: (s.isBelumBayar ? const Color(0xFFD97706) : const Color(0xFF16A34A)).withValues(alpha: 0.12),
+                                                    borderRadius: BorderRadius.circular(20),
+                                                  ),
+                                                  child: Text(
+                                                    s.statusBayar,
+                                                    style: TextStyle(
+                                                      color: s.isBelumBayar ? const Color(0xFFD97706) : const Color(0xFF15803D),
+                                                      fontSize: 10.5,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '${s.noInvoice.isEmpty ? s.jualId : s.noInvoice}  |  ${s.tanggalJual}  |  ${s.pembeli.isEmpty ? '-' : s.pembeli} (${s.metodeBayar})',
+                                              style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Row(
+                                              mainAxisAlignment: MainAxisAlignment.end,
+                                              children: [
+                                                if (s.isBelumBayar)
+                                                  FilledButton.icon(
+                                                    onPressed: () => _tandaiLunasDialog(s),
+                                                    style: FilledButton.styleFrom(
+                                                      backgroundColor: navy,
+                                                      foregroundColor: Colors.white,
+                                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                                    ),
+                                                    icon: const Icon(Icons.check_rounded, size: 15, color: gold),
+                                                    label: const Text('Lunasi', style: TextStyle(fontSize: 11.5)),
+                                                  ),
+                                                const SizedBox(width: 6),
+                                                OutlinedButton.icon(
+                                                  onPressed: () => showNotaPenjualanDialog(context, unit: summary.unit, sale: s),
+                                                  style: OutlinedButton.styleFrom(
+                                                    foregroundColor: navy,
+                                                    side: const BorderSide(color: border),
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                                  ),
+                                                  icon: const Icon(Icons.receipt_long, size: 15),
+                                                  label: const Text('Nota', style: TextStyle(fontSize: 11.5)),
+                                                ),
+                                                IconButton(
+                                                  visualDensity: VisualDensity.compact,
+                                                  tooltip: 'Edit Penjualan',
+                                                  icon: const Icon(Icons.edit_outlined, size: 18, color: navy),
+                                                  onPressed: () => _showSaleEditDialog(s),
+                                                ),
+                                                IconButton(
+                                                  visualDensity: VisualDensity.compact,
+                                                  tooltip: 'Hapus Penjualan',
+                                                  icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFDC2626)),
+                                                  onPressed: () async {
+                                                    final ok = await showDialog<bool>(
+                                                      context: context,
+                                                      builder: (ctx) => AlertDialog(
+                                                        title: const Text('Hapus Penjualan?'),
+                                                        content: Text('Transaksi "${s.namaItem}" akan dihapus dan disinkronkan ke Google Sheets.'),
+                                                        actions: [
+                                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+                                                          FilledButton(
+                                                            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                                                            onPressed: () => Navigator.pop(ctx, true),
+                                                            child: const Text('Hapus'),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    );
+                                                    if (ok == true) {
+                                                      await DatabaseHelper.instance.softDeletePenjualan(s.jualId, s.unitId);
+                                                      widget.onDataChanged();
+                                                      await _loadData(selectUnitId: _selectedUnitId);
+                                                      _snack('Transaksi dihapus & disinkronkan.');
+                                                    }
+                                                  },
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-        ],
-      ],
+        );
+      },
     );
   }
 
-  Widget _kpiCard(String title, String value, Color color) {
-    return Card(
-      elevation: 1.5,
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(title, style: TextStyle(fontSize: 11, color: Colors.grey.shade700), maxLines: 1, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: 4),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: color)),
-            ),
-          ],
-        ),
+  Widget _kpiCard(String title, String value, Color color, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 15, color: color),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700, fontWeight: FontWeight.w500),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: color)),
+          ),
+        ],
       ),
     );
   }
